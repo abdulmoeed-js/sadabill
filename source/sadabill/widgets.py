@@ -62,6 +62,8 @@ def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | 
 
     month = nice_date(l1["bill_month"]) if l1.get("bill_month") else None
     context = " · ".join(str(v) for v in (l1.get("provider"), month) if v)
+    nb = (lambda t: t.replace("PKR ", "PKR\u00a0") if t else t)
+    late, carry = nb(late), nb(carry)
     return {"amount": pkr(within), "due": due_text, "countdown": countdown, "tone": tone, "late": late,
             "carry": carry, "trust": trust, "context": context}
 
@@ -111,7 +113,8 @@ def usage(l1: dict, history: list[dict]) -> dict:
         months.sort(key=lambda m: m[0])
         months.append((l1.get("bill_month") or "", units, True))
         top = max(m[1] for m in months) or 1
-        out["bars"] = [{"label": _short(m[0]), "name": _long(m[0]), "units": m[1], "pct": max(4, round(100 * m[1] / top)),
+        out["bars"] = [{"label": "Now" if m[2] else _short(m[0]), "name": _long(m[0]), "units": m[1],
+                        "pct": max(4, round(100 * m[1] / top)),
                         "current": m[2]} for m in months]
         out["avg_pct"] = round(100 * avg / top)
     elif units is not None:
@@ -131,3 +134,28 @@ def _long(ym: str) -> str:
         return date.fromisoformat(ym + "-01").strftime("%B %Y") if len(ym) == 7 else "Month not shown"
     except ValueError:
         return "Month not shown"
+
+
+def compare_tiles(result: dict) -> list[dict]:
+    """Three headline changes for the compare view: this month's bill, units used, average cost per unit."""
+    tiles = []
+    for label, title, kind in (("This month's bill", "This month's bill", "money"), ("Units used", "Units used", "units"),
+                               ("Average cost per unit", "Cost per unit", "money")):
+        row = next((r for r in result["rows"] if r["label"] == label), None)
+        if row is None:
+            continue
+        fmt = (lambda v: pkr(v)) if kind == "money" else (lambda v: "Not shown" if v is None else f"{v:,g}")
+        ch = row["change"]
+        if ch is None:
+            change, direction = "Can't compare", None
+        elif ch == 0:
+            change, direction = "No change", None
+        else:
+            sign = "+" if ch > 0 else "-"
+            change = f"{sign}{fmt(abs(ch))}"
+            if row["change_pct"] is not None:
+                change += f" ({sign}{abs(row['change_pct']):,.0f}%)"
+            direction = "up" if ch > 0 else "down"
+        tiles.append({"title": title, "old": fmt(row["old"]), "new": fmt(row["new"]), "change": change,
+                      "direction": direction})
+    return tiles

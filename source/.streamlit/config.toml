@@ -33,5 +33,8 @@ secondaryBackgroundColor = "#F3F4F3"
 [server]
 maxUploadSize = 20
 
+[client]
+toolbarMode = "minimal"           # hide the developer Deploy button and menu items
+
 [browser]
 gatherUsageStats = false

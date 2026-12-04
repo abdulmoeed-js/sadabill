@@ -14,7 +14,7 @@ def test_amount_due_countdown_and_late_price():
     w = widgets.amount_due(L1, [{"ok": True}] * 4, [], today=date(2026, 7, 8))
     assert w["amount"] == "PKR 45,570" and w["due"] == "13 Jul 2026"
     assert (w["countdown"], w["tone"]) == ("5 days left", "ok")
-    assert w["late"] == "After the due date: PKR 47,850 (+PKR 2,280)"
+    assert w["late"] == "After the due date: PKR\u00a047,850 (+PKR\u00a02,280)"
     assert w["trust"] == {"text": "Maths checked 4/4", "ok": True}
     assert widgets.amount_due(L1, [], [], today=date(2026, 7, 12))["tone"] == "soon"
     assert widgets.amount_due(L1, [], [], today=date(2026, 7, 20))["countdown"] == "Due date has passed"
@@ -22,7 +22,7 @@ def test_amount_due_countdown_and_late_price():
 
 def test_amount_due_credit_and_flags():
     w = widgets.amount_due(GOLDEN, [], [{"message": "x"}], today=date(2026, 7, 1))
-    assert w["carry"] == "Includes a credit of PKR 91,877.02 from earlier bills"
+    assert w["carry"] == "Includes a credit of PKR\u00a091,877.02 from earlier bills"
     assert w["trust"] == {"text": "1 number to check", "ok": False}
     blank = widgets.amount_due({k: None for k in GOLDEN}, [], [])
     assert blank["amount"] == "Not shown" and blank["due"] is None and blank["late"] is None
@@ -54,3 +54,18 @@ def test_usage_against_average():
 def test_usage_without_history():
     w = widgets.usage(L1, [])
     assert w["bars"] == [] and "no usage history" in w["compare"]
+
+
+def test_compare_tiles():
+    from sadabill.compare import compare_bills
+    older = {**L1, "bill_month": "2026-05", "units_consumed": 800, "current_bill": 40000}
+    tiles = widgets.compare_tiles(compare_bills(older, L1))
+    assert [t["title"] for t in tiles] == ["This month's bill", "Units used", "Cost per unit"]
+    assert tiles[0]["new"] == "PKR 45,570.25" and tiles[0]["old"] == "PKR 40,000"
+    assert tiles[0]["change"] == "+PKR 5,570.25 (+14%)" and tiles[0]["direction"] == "up"
+    assert tiles[1]["change"] == "+101 (+13%)"
+
+
+def test_amounts_do_not_split_across_lines():
+    w = widgets.amount_due(L1, [], [], today=date(2026, 7, 8))
+    assert "PKR 47,850" not in w["late"] and "PKR 47,850" in w["late"]

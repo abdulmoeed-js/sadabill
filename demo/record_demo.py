@@ -113,7 +113,7 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
             caption(page, "Every number shows how it was calculated", 4)
 
         if bill2:
-            page.get_by_role("tab", name="Compare two bills").click()
+            page.get_by_role("tab", name="Compare").click()
             time.sleep(1)
             caption(page, "Compare two bills to see what changed and why", 1)
             inputs = page.locator("input[type=file]")
