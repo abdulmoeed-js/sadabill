@@ -12,13 +12,14 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from sadabill.answer import answer_question
 from sadabill.batch import run_batch
 from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
 from sadabill.compare import compare_bills, summary_sentence
-from sadabill import deploy
+from sadabill import a11y, deploy
 from sadabill.explain import explain
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
@@ -71,6 +72,13 @@ with st.sidebar:
     st.markdown("".join(sidebar), unsafe_allow_html=True)
     if not has_key and not PUBLIC:
         st.caption("Copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
+    st.markdown(ui.section_label("Display"), unsafe_allow_html=True)
+    large_text = st.toggle("Larger text", key="large_text", help="Makes all text and buttons about 20% bigger.")
+    with st.expander("Accessibility"):
+        st.write(a11y.ACCESSIBILITY_NOTE)
+
+if st.session_state.get("large_text"):
+    st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
 st.markdown(ui.hero_compact(), unsafe_allow_html=True)
 
@@ -121,16 +129,24 @@ def _line_rows(lines: list[dict], labels: dict, icons: dict, default_icon: str) 
     return ui.rows(items)
 
 
-def render_details(ext: Extraction) -> None:
+def render_details(ext: Extraction, key: str | None = None) -> None:
     """Four widgets every bill gets, then one folded section with everything else on the bill."""
     l1 = ext.level1
+    amount, usage = widgets.amount_due(l1, ext.checks, ext.flagged), widgets.usage(l1, ext.history)
+    summary = a11y.spoken_summary(amount, usage)
+    if key and not st.session_state.get(f"announced_{key}"):
+        # Say the result once to screen readers, without moving focus; later reruns stay quiet.
+        st.session_state[f"announced_{key}"] = True
+        st.markdown(a11y.announce_html("Bill read. " + summary + " Details follow."), unsafe_allow_html=True)
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
-    st.markdown(ui.amount_card(widgets.amount_due(l1, ext.checks, ext.flagged)), unsafe_allow_html=True)
+    st.markdown(ui.amount_card(amount), unsafe_allow_html=True)
+    components.html(a11y.read_aloud_html(summary, label="Read the summary aloud"), height=52)
     if ext.flagged:
-        st.warning("Check these against the paper bill:\n\n" + "\n".join(f"- {c['message']}" for c in ext.flagged))
+        st.warning("Check these against the paper bill:\n\n"
+                   + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
     st.markdown('<div class="sb-wgrid">' + ui.split_card(widgets.money_split(l1))
-                + ui.usage_card(widgets.usage(l1, ext.history)) + "</div>", unsafe_allow_html=True)
+                + ui.usage_card(usage) + "</div>", unsafe_allow_html=True)
 
 
 def render_full_details(ext: Extraction) -> None:
@@ -167,7 +183,9 @@ def render_full_details(ext: Extraction) -> None:
             ui.row("calendar", "Bill issued on", value=nice_date(l1.get("issue_date"))),
         ]), unsafe_allow_html=True)
         st.markdown(ui.section_label("Level 1 JSON"), unsafe_allow_html=True)
-        st.code(json.dumps(l1, indent=2, ensure_ascii=False), language="json")
+        # Own <pre> rather than st.code: a scrollable region must be reachable by keyboard (WCAG 2.1.1).
+        st.markdown(f'<pre class="sb-json" tabindex="0" role="region" aria-label="Level 1 JSON">'
+                    f'{escape(json.dumps(l1, indent=2, ensure_ascii=False))}</pre>', unsafe_allow_html=True)
         if ext.notes:
             st.caption(f"Reader's notes: {ext.notes}")
 
@@ -189,7 +207,8 @@ def render_qa(ext: Extraction, key: str) -> None:
     result = st.session_state.get(f"answer_{key}")
     if result:
         st.markdown(f'<div class="sb-q">{escape(result["question"])}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="sb-answer">{escape(result["answer"])}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sb-answer" role="status">{escape(result["answer"])}</div>', unsafe_allow_html=True)
+        components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
         if result.get("calculations"):
             with st.expander("How this was calculated"):
                 for c in result["calculations"]:
@@ -200,6 +219,8 @@ with tab_decode:
     upload_col, image_col = st.columns([1, 1])
     with upload_col:
         uploaded = st.file_uploader("Upload a bill photo or scan", type=[s.strip(".") for s in IMAGE_SUFFIXES])
+        with st.expander("Tips for a clear photo"):
+            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
@@ -223,7 +244,7 @@ with tab_decode:
                     st.image(image.pil, caption="Your bill", width="stretch",
                              alt="Photo of the uploaded electricity bill. Its details are listed below as text.")
                 if image.looks_blurry:
-                    st.warning("This photo looks blurry. Results may have more blanks; a sharper photo helps.")
+                    st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
                 if st.button("Read this bill", type="primary", width="stretch"):
                     try:
@@ -234,7 +255,7 @@ with tab_decode:
                         st.error(str(exc))
             ext = st.session_state.get(f"ext_{key}")
             if ext:
-                render_details(ext)
+                render_details(ext, key)
                 render_qa(ext, key)
                 render_full_details(ext)
     else:

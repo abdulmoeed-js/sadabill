@@ -1,7 +1,8 @@
 # Coding-agent trajectory
 
-SadaBill was built with Claude Code. The full conversations are exported here before submission
-(Claude Code: `/export`, or copy from the session history).
+SadaBill was built with Claude Code. Every prompt the user gave the coding agents, in order and word for word,
+is in [prompts.md](prompts.md), with where each one went and what it produced. The design decisions behind the
+prompts are in the README's "Key design decisions" section.
 
 ## Prompts that started the build (4 Dec 2026)
 
