@@ -17,3 +17,7 @@ data/
 .DS_Store
 .idea/
 .vscode/
+
+# Streamlit secrets: never commit
+.streamlit/secrets.toml
+source/.streamlit/secrets.toml

@@ -27,7 +27,9 @@ TOKENS = {
     "chip": "#F1F1EE",
     "pressed": "#EBEBEB",
     "line": "#E7E7E3",
-    "ring": "#CECFCE",
+    "ring": "#CECFCE",  # decorative only (icon rings)
+    "border_strong": "#8E908E",  # 3.2:1 on white: borders of inputs and the uploader (WCAG 1.4.11)
+    "lime_700": "#4F7F25",  # 4.8:1 on white: chart bars and other non-text marks
     # status
     "danger_500": "#BA3836",
     "danger_100": "#FCE8E6",
@@ -49,7 +51,7 @@ TOKENS["primary"] = TOKENS["lime_500"]
 TOKENS["text"] = TOKENS["ink_900"]
 TOKENS["text_muted"] = TOKENS["ink_600"]
 
-CHART_BAR = TOKENS["lime_500"]
+CHART_BAR = TOKENS["lime_700"]
 CHART_HIGHLIGHT = TOKENS["forest_900"]
 
 _ICON_PATHS = {
@@ -87,14 +89,22 @@ def icon(name: str, size: int = 24, color: str = "currentColor") -> str:
 
 def ring(name: str, *, plus: bool = False, dot: bool = False) -> str:
     badge = f'<span class="sb-badge">{icon("plus", 12, TOKENS["forest_900"])}</span>' if plus else ""
-    alert = '<span class="sb-dot"></span>' if dot else ""
+    alert = '<span class="sb-dot" role="img" aria-label="Needs attention"></span>' if dot else ""
     return f'<span class="sb-ring">{icon(name)}{badge}{alert}</span>'
 
 
 def row(icon_name: str, title: str, subtitle: str | None = None, *, value: str | None = None,
-        value_sub: str | None = None, positive: bool = False, chevron: bool = False, dot: bool = False) -> str:
-    """Settings row / transaction row: icon ring, title + muted subtitle, optional amount or chevron."""
+        value_sub: str | None = None, positive: bool = False, chevron: bool = False, dot: bool = False,
+        explanation: dict[str, str] | None = None) -> str:
+    """Settings row / transaction row: icon ring, title + muted subtitle, optional amount or chevron.
+
+    explanation: {"ur_label", "en", "ur"} adds a per-line "What is this?" toggle in English and Urdu.
+    """
     sub = f'<div class="sb-row-sub">{escape(subtitle)}</div>' if subtitle else ""
+    if explanation:
+        sub += (f'<details class="sb-why"><summary>What is this? <span lang="ur" dir="rtl">یہ کیا ہے؟</span>'
+                f'</summary><p>{escape(explanation["en"])}</p><p class="sb-ur" lang="ur" dir="rtl">'
+                f'<strong>{escape(explanation["ur_label"])}:</strong> {escape(explanation["ur"])}</p></details>')
     right = ""
     if value is not None:
         cls = "sb-amt sb-pos" if positive else "sb-amt"
@@ -102,18 +112,18 @@ def row(icon_name: str, title: str, subtitle: str | None = None, *, value: str |
         right = f'<div class="sb-row-right"><div class="{cls}">{escape(value)}</div>{vs}</div>'
     elif chevron:
         right = f'<div class="sb-chev">{icon("chevron", 18)}</div>'
-    return (f'<div class="sb-row">{ring(icon_name, dot=dot)}<div class="sb-row-main">'
+    return (f'<div class="sb-row" role="listitem">{ring(icon_name, dot=dot)}<div class="sb-row-main">'
             f'<div class="sb-row-title">{escape(title)}</div>{sub}</div>{right}</div>')
 
 
 def rows(items: list[str]) -> str:
-    return f'<div class="sb-rows">{"".join(items)}</div>'
+    return f'<div class="sb-rows" role="list">{"".join(items)}</div>'
 
 
 def section_label(text: str, aside: str | None = None) -> str:
     """Muted section label with optional right-hand text (the 'Transactions ... See all' pattern)."""
     right = f'<span class="sb-sechead-aside">{escape(aside)}</span>' if aside else ""
-    return f'<div class="sb-sechead"><span>{escape(text)}</span>{right}</div>'
+    return (f'<div class="sb-sechead"><span role="heading" aria-level="3">{escape(text)}</span>{right}</div>')
 
 
 def tag(text: str, icon_name: str | None = None) -> str:
@@ -133,17 +143,63 @@ def hero() -> str:
 def balance(label: str, amount: str, chips: list[str] | None = None) -> str:
     """Balance header: muted label, big tabular amount, then a row of tag chips."""
     chip_html = f'<div class="sb-chiprow">{"".join(chips)}</div>' if chips else ""
-    return (f'<div class="sb-balance"><div class="sb-balance-label">{escape(label)}</div>'
-            f'<div class="sb-balance-amount">{escape(amount)}</div>{chip_html}</div>')
+    return (f'<section class="sb-balance" aria-label="{escape(label)}: {escape(amount)}">'
+            f'<div class="sb-balance-label">{escape(label)}</div>'
+            f'<div class="sb-balance-amount" role="heading" aria-level="2">{escape(amount)}</div>{chip_html}</section>')
 
 
 def summary_card(title: str, summary: str, grid: list[tuple[str, str, str]]) -> str:
     """Surface card with title, muted summary and a 2-column mini grid of (icon, label, value)."""
     cells = "".join(
-        f'<div class="sb-grid-cell">{icon(ic, 22)}<div><div class="sb-grid-label">{escape(lbl)}</div>'
+        f'<div class="sb-grid-cell" role="listitem">{icon(ic, 22)}<div><div class="sb-grid-label">{escape(lbl)}</div>'
         f'<div class="sb-grid-value">{escape(val)}</div></div></div>' for ic, lbl, val in grid)
-    return (f'<div class="sb-card"><div class="sb-card-title">{escape(title)}</div>'
-            f'<div class="sb-card-sub">{escape(summary)}</div><div class="sb-grid">{cells}</div></div>')
+    return (f'<section class="sb-card" aria-label="{escape(title)}"><div class="sb-card-title" role="heading" '
+            f'aria-level="3">{escape(title)}</div><div class="sb-card-sub">{escape(summary)}</div>'
+            f'<div class="sb-grid" role="list">{cells}</div></section>')
+
+
+def date_widgets(cards: list[dict]) -> str:
+    """Dashboard row of key-date widgets. Each card: icon, label, date (display text), note, tone.
+
+    tone: "due" (lime highlight), "warn" (amber), or "" (neutral surface).
+    """
+    items = []
+    for c in cards:
+        tone = f" sb-date-{c['tone']}" if c.get("tone") else ""
+        note = f'<div class="sb-date-note">{escape(c["note"])}</div>' if c.get("note") else ""
+        items.append(
+            f'<div class="sb-date{tone}" role="listitem" aria-label="{escape(c["label"])}: {escape(c["date"])}'
+            f'{". " + escape(c["note"]) if c.get("note") else ""}">'
+            f'<div class="sb-date-top">{icon(c["icon"], 20)}<span>{escape(c["label"])}</span></div>'
+            f'<div class="sb-date-value">{escape(c["date"])}</div>{note}</div>')
+    return (f'<section class="sb-dates" aria-label="Key dates"><div class="sb-sechead"><span role="heading" '
+            f'aria-level="3">Key dates</span></div><div class="sb-dates-grid" role="list">{"".join(items)}</div>'
+            '</section>')
+
+
+def table(caption: str, headers: list[str], body: list[tuple[str, list[str]]]) -> str:
+    """Accessible HTML table. body: (row class, cells); first cell is the row header.
+
+    Row classes: "" normal, "sb-tr-group" group heading row, "sb-tr-sub" indented line, "sb-tr-total" bold.
+    Cells are escaped here; a cell starting with "+" or "-" in the last column is coloured by direction.
+    """
+    head = "".join(f'<th scope="col">{escape(h)}</th>' for h in headers)
+    rows_html = []
+    for cls, cells in body:
+        if cls == "sb-tr-group":
+            rows_html.append(f'<tr class="{cls}"><th scope="rowgroup" colspan="{len(headers)}">'
+                             f'{escape(cells[0])}</th></tr>')
+            continue
+        tds = []
+        for i, c in enumerate(cells[1:], start=1):
+            tone = ""
+            if i >= len(headers) - 2 and c[:1] in "+-" and c not in ("-", "+"):
+                tone = ' class="sb-up"' if c.startswith("+") else ' class="sb-down"'
+            tds.append(f"<td{tone}>{escape(c)}</td>")
+        rows_html.append(f'<tr class="{cls}"><th scope="row">{escape(cells[0])}</th>{"".join(tds)}</tr>')
+    return (f'<div class="sb-table-wrap" role="region" aria-label="{escape(caption)}" tabindex="0">'
+            f'<table class="sb-table"><caption class="sb-sr-only">{escape(caption)}</caption>'
+            f'<thead><tr>{head}</tr></thead><tbody>{"".join(rows_html)}</tbody></table></div>')
 
 
 def action_card(icon_name: str, title: str, subtitle: str) -> str:
@@ -158,7 +214,7 @@ def css() -> str:
     t = TOKENS
     block = f"""
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800;900&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
 <style>
   html, body, [class*="css"] {{ font-family: {t['font_family']}; }}
   .block-container {{ max-width: 1120px; padding-top: 2rem; }}
@@ -171,9 +227,12 @@ def css() -> str:
     border: none; transition: background .15s ease, transform .05s ease; }}
   .stButton button p, .stDownloadButton button p {{ font-size: 17px; font-weight: 600; }}
   .stButton button:active, .stDownloadButton button:active {{ transform: scale(0.98); }}
-  button[data-testid="stBaseButton-primary"] {{ background: {t['lime_500']}; color: {t['forest_900']}; }}
-  button[data-testid="stBaseButton-primary"]:hover {{ background: {t['lime_600']}; color: {t['forest_900']}; }}
-  button[data-testid="stBaseButton-primary"] p {{ color: {t['forest_900']}; font-weight: 600; }}
+  button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"] {{
+    background: {t['lime_500']}; color: {t['forest_900']}; }}
+  button[data-testid="stBaseButton-primary"]:hover, button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+    background: {t['lime_600']}; color: {t['forest_900']}; }}
+  button[data-testid="stBaseButton-primary"] p, button[data-testid="stBaseButton-primaryFormSubmit"] p {{
+    color: {t['forest_900']}; font-weight: 600; }}
   button[data-testid="stBaseButton-secondary"] {{ background: {t['lime_100']}; color: {t['forest_900']}; }}
   button[data-testid="stBaseButton-secondary"]:hover {{ background: {t['lime_150']}; color: {t['forest_900']};
     border: none; }}
@@ -267,6 +326,84 @@ def css() -> str:
     padding: 20px 24px; font-size: 16px; line-height: 24px; margin: 8px 0 12px; white-space: pre-line; }}
   .sb-q {{ font-weight: 600; font-size: 17px; margin-top: 16px; }}
   .sb-muted {{ color: {t['ink_600']}; font-size: 13px; }}
+  /* ---- per-line explanations (English + Urdu) ---- */
+  .sb-row {{ align-items: flex-start; }}
+  .sb-row > .sb-ring, .sb-row > .sb-row-right, .sb-row > .sb-chev {{ margin-top: 6px; }}
+  .sb-row-main {{ padding-top: 8px; }}
+  .sb-why {{ margin-top: 4px; }}
+  .sb-why summary {{ cursor: pointer; font-size: 14px; font-weight: 600; color: {t['forest_900']};
+    text-decoration: underline; text-underline-offset: 3px; width: fit-content; min-height: 24px; }}
+  .sb-why summary span {{ font-family: 'Noto Nastaliq Urdu', serif; font-weight: 400; margin-left: 6px; }}
+  .sb-why p {{ margin: 6px 0 0; font-size: 15px; line-height: 22px; color: {t['ink_600']}; }}
+  .sb-why .sb-ur {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 16px; line-height: 2.1; color: {t['ink_900']};
+    text-align: right; }}
+  /* ---- comparison table ---- */
+  .sb-table-wrap {{ overflow-x: auto; border-radius: {t['radius_action']}; background: {t['surface']};
+    padding: 8px 16px; margin: 8px 0 16px; }}
+  .sb-table {{ width: 100%; border-collapse: collapse; font-size: 15px; }}
+  .sb-table th, .sb-table td {{ padding: 10px 8px; text-align: right; border-bottom: 1px solid {t['line']};
+    white-space: nowrap; color: {t['ink_900']}; font-weight: 400; }}
+  .sb-table thead th {{ color: {t['ink_600']}; font-size: 14px; font-weight: 600; }}
+  .sb-table th[scope="row"], .sb-table thead th:first-child {{ text-align: left; white-space: normal; }}
+  .sb-table th[scope="row"] {{ font-weight: 600; }}
+  .sb-table tr:last-child th, .sb-table tr:last-child td {{ border-bottom: none; }}
+  .sb-table .sb-tr-group th {{ text-align: left; color: {t['ink_600']}; font-size: 14px; font-weight: 600;
+    padding-top: 18px; }}
+  .sb-table .sb-tr-sub th[scope="row"] {{ padding-left: 24px; font-weight: 400; }}
+  .sb-table .sb-tr-total th, .sb-table .sb-tr-total td {{ font-weight: 700; }}
+  .sb-table td.sb-up {{ color: {t['danger_700']}; }}
+  .sb-table td.sb-down {{ color: {t['forest_700']}; }}
+  /* ---- key date widgets ---- */
+  .sb-dates-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 8px 0 16px; }}
+  .sb-date {{ background: {t['surface']}; border-radius: {t['radius_action']}; padding: 16px 18px; min-height: 112px;
+    display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; }}
+  .sb-date-top {{ display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;
+    color: {t['ink_600']}; }}
+  .sb-date-value {{ font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em;
+    color: {t['ink_900']}; }}
+  .sb-date-note {{ font-size: 14px; line-height: 20px; color: {t['ink_600']}; }}
+  .sb-date-due {{ background: {t['lime_100']}; border-color: {t['lime_500']}; }}
+  .sb-date-due .sb-date-top, .sb-date-due .sb-date-note {{ color: {t['forest_900']}; }}
+  .sb-date-due .sb-date-value {{ color: {t['forest_900']}; font-size: 28px; }}
+  .sb-date-warn {{ background: {t['warning_100']}; }}
+  .sb-date-warn .sb-date-top, .sb-date-warn .sb-date-note {{ color: {t['warning_700']}; }}
+  /* ---- accessibility ---- */
+  .sb-sr-only {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
+  button:focus-visible, [role="tab"]:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
+  [data-baseweb="select"]:focus-within, [data-testid="stFileUploaderDropzone"]:focus-within,
+  summary:focus-visible, [data-testid="stCheckbox"] label:focus-within {{
+    outline: 3px solid {t['forest_900']} !important; outline-offset: 2px; box-shadow: 0 0 0 5px {t['lime_500']}; }}
+  [data-baseweb="input"], [data-baseweb="select"] > div {{ border-color: {t['border_strong']} !important; }}
+  [data-testid="stFileUploaderDropzone"] {{ border-color: {t['border_strong']}; }}
+  a {{ text-underline-offset: 3px; }}
+  @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition: none !important;
+    animation: none !important; }} }}
+  @media (forced-colors: active) {{ .sb-card, .sb-date, .sb-answer, .sb-tag, .sb-dash {{ border: 1px solid CanvasText; }}
+    button {{ border: 1px solid ButtonText !important; }} }}
+  /* ---- mobile first: phones up to 640px ---- */
+  @media (max-width: 640px) {{
+    .block-container {{ padding: 1rem 1rem 3rem; }}
+    .sb-hero-mark {{ width: 64px; height: 64px; }}
+    .sb-hero-name {{ font-size: 34px; }}
+    .sb-balance-amount {{ font-size: 30px; line-height: 36px; }}
+    .sb-dates-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+    .sb-date {{ padding: 14px; min-height: 104px; }}
+    .sb-date-value {{ font-size: 20px; line-height: 26px; }}
+    .sb-date-due {{ grid-column: 1 / -1; }}
+    .sb-date-due .sb-date-value {{ font-size: 26px; }}
+    .sb-grid {{ grid-template-columns: 1fr; gap: 12px; }}
+    .sb-card {{ padding: 18px; border-radius: {t['radius_action']}; }}
+    .sb-row {{ gap: 12px; min-height: 64px; }}
+    .sb-row-title, .sb-amt {{ font-size: 16px; }}
+    .sb-ring {{ width: 44px; height: 44px; }}
+    .stTabs [role="tablist"] {{ width: 100%; }}
+    .stTabs [role="tab"] {{ flex: 1; padding: 10px 12px; justify-content: center; }}
+    .stTabs [role="tab"] p {{ font-size: 14px; }}
+  }}
+  @media (min-width: 641px) and (max-width: 960px) {{
+    .sb-dates-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+  }}
 </style>
 """
     return "\n".join(line for line in block.splitlines() if line.strip())
