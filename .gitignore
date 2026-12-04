@@ -1,0 +1,19 @@
+# Secrets: never commit
+.env
+*.env
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Challenge data (download from app-challenge.10pearls.com into data/)
+data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
