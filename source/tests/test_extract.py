@@ -53,10 +53,11 @@ def test_extract_uses_cache(settings, monkeypatch):
     monkeypatch.setattr(extract_mod, "call_model", fake_call)
     image = prepare_image(_png())
     first = extract_mod.extract_bill(image, settings=settings)
+    n_calls = len(calls)
     second = extract_mod.extract_bill(image, settings=settings)
     assert first.level1 == second.level1
     assert second.from_cache
-    assert len(calls) == 1
+    assert len(calls) == n_calls  # second run served from cache
     assert calls[0]["output_schema"] is extract_mod.EXTRACTION_SCHEMA
 
 

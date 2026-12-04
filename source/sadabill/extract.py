@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .checks import hard_failures, run_checks
 from .config import Settings, get_settings, load_prompt
 from .imaging import PreparedImage
 from .llm import ModelError, call_model, response_text
@@ -30,7 +31,7 @@ class Extraction:
     notes: str
     image_quality: str
     raw: dict[str, Any]
-    check_failures: list[str] = field(default_factory=list)
+    checks: list[dict[str, Any]] = field(default_factory=list)
     attempts: int = 1
     from_cache: bool = False
 
@@ -42,9 +43,14 @@ class Extraction:
             "notes": self.notes,
             "image_quality": self.image_quality,
             "raw": self.raw,
-            "check_failures": self.check_failures,
+            "checks": self.checks,
             "attempts": self.attempts,
         }
+
+    @property
+    def flagged(self) -> list[dict[str, Any]]:
+        """Checks that still fail after the retry (shown to the user, never silently fixed)."""
+        return [c for c in self.checks if not c["ok"]]
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "Extraction":
@@ -55,7 +61,7 @@ class Extraction:
             notes=data.get("notes", ""),
             image_quality=data.get("image_quality", "good"),
             raw=data.get("raw", {}),
-            check_failures=data.get("check_failures", []),
+            checks=data.get("checks", []),
             attempts=data.get("attempts", 1),
             from_cache=True,
         )
@@ -129,6 +135,27 @@ def extract_bill(
             "This image doesn't look like a K-Electric, LESCO or IESCO electricity bill. Upload a bill image."
         )
     extraction = _to_extraction(raw)
+    results = run_checks(extraction.level1)
+
+    failures = hard_failures(results)
+    if failures:
+        # One retry: show the model what didn't add up and ask it to re-read. Never patch values in code.
+        retry_text = load_prompt("extraction_retry.md").format(
+            problems="\n".join(f"- {f.message}" for f in failures),
+            previous=json.dumps(raw, ensure_ascii=False),
+        )
+        try:
+            retry_raw = _read_bill(image, settings, retry_text, "extract_retry", bill_id)
+        except ModelError:
+            retry_raw = None
+        if retry_raw and retry_raw.get("is_electricity_bill", True):
+            retry = _to_extraction(retry_raw)
+            retry_results = run_checks(retry.level1)
+            if len(hard_failures(retry_results)) <= len(failures):
+                extraction, results = retry, retry_results
+        extraction.attempts = 2
+
+    extraction.checks = [r.to_dict() for r in results]
 
     problems = validate_level1(extraction.level1)
     if problems:  # build_level1 guarantees the schema, so this only fires on a code bug
