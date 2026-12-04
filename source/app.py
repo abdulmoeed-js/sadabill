@@ -23,6 +23,7 @@ from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
 from sadabill.ui_theme import css
 from sadabill.validate import validate_outputs
+from sadabill.presentation import key_date_cards, nice_date, pkr
 
 st.set_page_config(page_title="SadaBill: electricity bill decoder", page_icon="⚡", layout="wide")
 st.markdown(css(), unsafe_allow_html=True)
@@ -36,13 +37,6 @@ SUGGESTED_QUESTIONS = [
     "What is my average cost per unit?",
 ]
 FRIENDLY_ERRORS = (ImageError, NotABillError, ModelError, ConfigError)
-
-
-def pkr(value) -> str:
-    if value is None:
-        return "Not shown"
-    text = f"{abs(value):,.2f}".removesuffix(".00")
-    return f"{'-' if value < 0 else ''}PKR {text}"
 
 
 def show(value) -> str:
@@ -110,10 +104,10 @@ def render_details(ext: Extraction) -> None:
         status = status.replace("sb-tag", "sb-tag sb-ok", 1)
     else:
         status = ""
-    chips = [ui.tag(f"Due {show(l1['due_date'])}", "calendar"),
-             ui.tag(f"{show(l1['units_consumed'])} units", "bolt")] + ([status] if status else [])
+    chips = [ui.tag(f"{show(l1['units_consumed'])} units", "bolt")] + ([status] if status else [])
     st.markdown(ui.balance("Payable by due date", pkr(l1["payable_within_due_date"]), chips),
                 unsafe_allow_html=True)
+    st.markdown(ui.date_widgets(key_date_cards(l1)), unsafe_allow_html=True)
 
     if ext.flagged:
         st.warning("Some numbers on this bill don't add up after a second reading, so check them against the "
@@ -121,7 +115,8 @@ def render_details(ext: Extraction) -> None:
     if ext.image_quality == "poor":
         st.warning("The image is hard to read in places. Fields that couldn't be read are shown as 'Not shown'.")
 
-    summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], l1["bill_month"]) if v) or "Your bill"
+    month = nice_date(l1["bill_month"]) if l1["bill_month"] else None
+    summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], month) if v) or "Your bill"
     if l1["sanctioned_load_kw"] is not None:
         summary += f" · {l1['sanctioned_load_kw']} kW load"
     st.markdown(ui.summary_card("This month's bill", summary, [
@@ -144,13 +139,6 @@ def render_details(ext: Extraction) -> None:
         else:
             st.caption("No separate tax lines were printed or readable.")
     with right:
-        st.markdown(ui.section_label("Dates"), unsafe_allow_html=True)
-        st.markdown(ui.rows([
-            ui.row("calendar", "Bill month", value=show(l1["bill_month"])),
-            ui.row("gauge", "Meter read on", value=show(l1["reading_date"])),
-            ui.row("file", "Issued on", value=show(l1["issue_date"])),
-            ui.row("clock", "Due date", value=show(l1["due_date"])),
-        ]), unsafe_allow_html=True)
         st.markdown(ui.section_label("Meter"), unsafe_allow_html=True)
         st.markdown(ui.rows([
             ui.row("arrow_down", "Previous reading", value=show(l1["previous_reading"])),
@@ -219,16 +207,22 @@ with tab_decode:
             st.error(str(exc))
             image = None
         if image:
+            key = image.sha256[:16]
             with image_col:
-                st.image(image.pil, caption="Your bill", width="stretch")
+                # Once read, fold the photo away so the results come first on a phone.
+                holder = (st.expander("Show the bill photo") if st.session_state.get(f"ext_{key}")
+                          else st.container())
+                with holder:
+                    st.image(image.pil, caption="Your bill", width="stretch",
+                             alt="Photo of the uploaded electricity bill. Its details are listed below as text.")
                 if image.looks_blurry:
                     st.warning("This photo looks blurry. Results may have more blanks; a sharper photo helps.")
-            key = image.sha256[:16]
             with upload_col:
                 if st.button("Read this bill", type="primary", width="stretch"):
                     try:
                         with st.spinner("Reading the bill (about 20 to 60 seconds)..."):
                             st.session_state[f"ext_{key}"] = extract_bill(image, settings=settings)
+                        st.rerun()  # redraw with the photo folded away and the results first
                     except FRIENDLY_ERRORS as exc:
                         st.error(str(exc))
             ext = st.session_state.get(f"ext_{key}")
