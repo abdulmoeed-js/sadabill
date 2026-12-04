@@ -66,6 +66,13 @@ python -m pytest              # unit tests, no API calls
 python eval_training.py       # extraction accuracy on the 5 training bills vs hand labels (uses the API)
 ```
 
+Accessibility audit (dev only, no API key needed; see `ACCESSIBILITY.md` at the repo root):
+
+```bash
+streamlit run tools/preview_stub.py --server.headless true &   # app with the reader stubbed from hand labels
+python tools/a11y_audit.py --axe path/to/axe.min.js           # axe-core WCAG A/AA checks, phone size with --mobile
+```
+
 ## AI usage
 
 | Category | What was used |
@@ -110,6 +117,7 @@ question ──► Python facts engine (shares, averages, counts, differences, p
 - Level 2 answers use only what the bill prints. Questions about tariff slab rates or future prices are answered with what the bill shows plus a clear statement of what it doesn't.
 - The app sends bill images to the Anthropic API. It does not store images itself.
 - SadaBill is independent and not affiliated with K-Electric, LESCO or IESCO.
+- Accessibility gaps (English-only menus, no hand test with TalkBack or VoiceOver yet) are listed in `ACCESSIBILITY.md`.
 
 ## Project layout
 
