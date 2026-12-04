@@ -38,6 +38,24 @@ SADABILL_MAX_QUESTIONS = "20"
 Root-level secrets are copied into environment variables by `sadabill/deploy.py`, so the app reads them the
 same way it reads `source/.env` locally.
 
+## Vercel (Python runtime with WebSockets)
+
+Streamlit 1.68 can run as a plain ASGI app (`st.App`), and Vercel Functions accept WebSockets, so the same app
+runs on Vercel without a rewrite:
+
+- `index.py` (repo root) wraps `source/app.py` in `st.App` and points the cache and log folders at `/tmp`
+  (the only writable place on Vercel).
+- `requirements.txt` (root) has the same pins as `source/requirements.txt`; `.python-version` picks 3.12.
+- `vercel.json` gives the function 300 s and leaves tests, demo and output out of the bundle.
+
+Environment variables (Vercel > Project > Settings > Environment Variables, type **Sensitive**):
+`ANTHROPIC_API_KEY`, `SADABILL_PUBLIC=1`, `SADABILL_PASSCODE`, `SADABILL_MAX_READS=6`, `SADABILL_MAX_QUESTIONS=20`.
+Redeploy after changing them.
+
+Known limits on Vercel: one visit is one WebSocket, which Vercel closes after the function's max duration
+(300 s). Streamlit reconnects on its own and keeps the visit if the same instance answers; if a new instance
+answers, the visitor starts over (passcode again). Local runs and Streamlit Community Cloud have no such limit.
+
 ## Before sharing the link
 
 - Set a monthly spend limit on the Anthropic API key you use here (Anthropic Console > Limits).
