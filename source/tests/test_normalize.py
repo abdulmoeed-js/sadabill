@@ -16,6 +16,8 @@ from sadabill.normalize import parse_amount, parse_date, parse_month, parse_numb
         ("PKR 3,430.24", 3430.24),
         ("569.62", 569.62),
         ("0", 0),
+        ("39411 / 2", 39411),
+        ("54770CR", -54770),
         ("", None),
         ("-", None),
         (None, None),

@@ -62,7 +62,8 @@ python validate_outputs.py --out ../output --templates ../data/test/csv
 
 ```bash
 cd source
-python -m pytest
+python -m pytest              # unit tests, no API calls
+python eval_training.py       # extraction accuracy on the 5 training bills vs hand labels (uses the API)
 ```
 
 ## AI usage
@@ -117,6 +118,7 @@ source/
 ├── app.py                 Streamlit app
 ├── run_batch.py           batch command (CSV generation)
 ├── validate_outputs.py    CSV format checks
+├── eval_training.py       field accuracy vs hand labels (tests/golden/)
 ├── prompts/               every prompt sent to a model
 ├── sadabill/
 │   ├── config.py          settings from .env

@@ -48,7 +48,9 @@ def run_checks(level1: dict[str, Any]) -> list[CheckResult]:
     charges, total_charges = level1.get("charges") or [], level1.get("total_charges")
     if charges and total_charges is not None:
         s = sum(c["amount"] for c in charges)
-        ok = _close(s, total_charges)
+        # Summary-style LESCO/IESCO bills print FPA beside, not inside, the net charges subtotal.
+        s_without_fpa = sum(c["amount"] for c in charges if c["type"] != "fpa")
+        ok = _close(s, total_charges) or _close(s_without_fpa, total_charges)
         results.append(CheckResult(
             "charges_add_up", ok, "hard",
             "Charge lines add up to total_charges" if ok else

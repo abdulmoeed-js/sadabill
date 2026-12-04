@@ -40,6 +40,11 @@ def parse_amount(raw: object) -> int | float | None:
     if text.lower() in _NULL_TOKENS:
         return None
 
+    # Arrears are sometimes printed with their age in months, e.g. "39411 / 2": keep the amount only.
+    aged = re.fullmatch(r"(.*\d)\s*/\s*\d{1,2}", text)
+    if aged:
+        text = aged.group(1)
+
     negative = False
     upper = text.upper()
     if re.search(r"\bCR\b|CR\.?$|\dCR", upper):
