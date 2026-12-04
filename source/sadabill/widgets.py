@@ -1,0 +1,126 @@
+"""Data for the four post-extraction widgets every bill gets. Pure Python, no Streamlit, so it is testable.
+
+1. Amount due: what to pay, by when, and what happens if late (merges the old balance + date cards).
+2. Where your money goes: one bar split into energy, other charges and taxes, with credits shown apart.
+3. Your usage: units this month against your own normal, a 12-month mini chart and cost per unit.
+4. Ask about this bill: three starter questions (rendered by the app).
+
+Everything else on the bill (each line, meter readings, issue and reading dates, JSON) sits in one
+"Full bill details" section, folded by default.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from sadabill.facts import compute_facts
+from sadabill.presentation import nice_date, pkr
+
+STARTER_QUESTIONS = [
+    "Why is my bill this amount?",
+    "How much extra if I pay late?",
+    "How much of my bill is taxes?",
+]
+
+
+def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | None = None) -> dict:
+    today = today or date.today()
+    within, after = l1.get("payable_within_due_date"), l1.get("payable_after_due_date")
+    due_text = nice_date(l1.get("due_date")) if l1.get("due_date") else None
+    countdown, tone = None, "ok"
+    try:
+        due = date.fromisoformat(l1["due_date"]) if l1.get("due_date") and len(l1["due_date"]) == 10 else None
+    except ValueError:
+        due = None
+    if due:
+        days = (due - today).days
+        if days > 1:
+            countdown = f"{days} days left"
+            tone = "soon" if days <= 3 else "ok"
+        elif days in (0, 1):
+            countdown, tone = ("Due today" if days == 0 else "Due tomorrow"), "soon"
+        else:
+            countdown, tone = "Due date has passed", "past"
+
+    late = None
+    if within is not None and after is not None and after > within:
+        late = f"After the due date: {pkr(after)} (+{pkr(after - within)})"
+
+    arrears = l1.get("arrears")
+    carry = None
+    if arrears and arrears < 0:
+        carry = f"Includes a credit of {pkr(-arrears)} from earlier bills"
+    elif arrears and arrears > 0:
+        carry = f"Includes {pkr(arrears)} unpaid from earlier bills"
+
+    if flagged:
+        trust = {"text": f"{len(flagged)} number{'s' if len(flagged) != 1 else ''} to check", "ok": False}
+    elif checks:
+        trust = {"text": f"Maths checked {sum(c['ok'] for c in checks)}/{len(checks)}", "ok": True}
+    else:
+        trust = None
+
+    month = nice_date(l1["bill_month"]) if l1.get("bill_month") else None
+    context = " · ".join(str(v) for v in (l1.get("provider"), month) if v)
+    return {"amount": pkr(within), "due": due_text, "countdown": countdown, "tone": tone, "late": late,
+            "carry": carry, "trust": trust, "context": context}
+
+
+def money_split(l1: dict) -> dict:
+    """Split this month's bill (not arrears) into energy, other charges and taxes; credits listed apart."""
+    charges, taxes = l1.get("charges") or [], l1.get("taxes") or []
+    energy = sum(c["amount"] for c in charges if c["type"] == "energy" and c["amount"] is not None)
+    other_pos = sum(c["amount"] for c in charges if c["type"] != "energy" and (c["amount"] or 0) > 0)
+    credits = -sum(c["amount"] for c in charges if (c["amount"] or 0) < 0)
+    tax_total = l1.get("total_taxes")
+    if tax_total is None and taxes:
+        tax_total = sum(t["amount"] for t in taxes if t["amount"] is not None)
+    if not charges and l1.get("total_charges") is not None:
+        energy, other_pos = 0, l1["total_charges"]  # no line items: one "charges" block
+    parts = [("Energy used", energy, "energy"), ("Other charges", other_pos, "other"),
+             ("Taxes", tax_total or 0, "tax")]
+    if not charges and l1.get("total_charges") is not None:
+        parts[1] = ("Charges", other_pos, "other")
+    parts = [p for p in parts if p[1] and p[1] > 0]
+    gross = sum(p[1] for p in parts)
+    segments = [{"label": lbl, "amount": pkr(round(v, 2)), "pct": round(100 * v / gross) if gross else 0,
+                 "kind": kind} for lbl, v, kind in parts]
+    return {"total": pkr(l1.get("current_bill")), "segments": segments,
+            "credit": pkr(round(credits, 2)) if credits > 0.005 else None}
+
+
+def usage(l1: dict, history: list[dict]) -> dict:
+    facts = compute_facts(l1, history)
+    units = l1.get("units_consumed")
+    h = facts["history"]
+    per_unit = facts["per_unit"]["current_bill_per_unit"]
+    out = {"units": "Not shown" if units is None else f"{units:,.0f}".replace(".0", ""),
+           "per_unit": f"PKR {per_unit:,.2f} per unit, on average" if per_unit else None,
+           "compare": None, "direction": None, "bars": []}
+    if h.get("available") and units is not None and h.get("current_vs_average_pct") is not None:
+        p = h["current_vs_average_pct"]
+        avg = h["average_units_previous_months"]
+        if abs(p) < 5:
+            out["compare"], out["direction"] = f"About your usual (average {avg:,.0f} units)", "same"
+        else:
+            word = "above" if p > 0 else "below"
+            out["compare"] = f"{abs(p):.0f}% {word} your average of {avg:,.0f} units"
+            out["direction"] = "up" if p > 0 else "down"
+        prev = h["previous_months"][-11:] if h["previous_months"] else []
+        months = [(m.get("month") or "", m["units"], False) for m in prev]
+        months.sort(key=lambda m: m[0])
+        months.append((l1.get("bill_month") or "", units, True))
+        top = max(m[1] for m in months) or 1
+        out["bars"] = [{"label": _short(m[0]), "units": m[1], "pct": max(4, round(100 * m[1] / top)),
+                        "current": m[2]} for m in months]
+        out["avg_pct"] = round(100 * avg / top)
+    elif units is not None:
+        out["compare"] = "This bill has no usage history to compare with"
+    return out
+
+
+def _short(ym: str) -> str:
+    try:
+        return date.fromisoformat(ym + "-01").strftime("%b")[:1] if len(ym) == 7 else ""
+    except ValueError:
+        return ""

@@ -35,9 +35,9 @@ from playwright.sync_api import Page, sync_playwright
 
 REPO = Path(__file__).resolve().parents[1]
 QUESTIONS = [
+    "Why is my bill this amount?",
+    "How much extra if I pay late?",
     "How much of my bill is taxes?",
-    "How much extra will I pay if I pay after the due date?",
-    "How does this month's usage compare with my history?",
 ]
 
 CAPTION_JS = """
@@ -87,23 +87,13 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
         time.sleep(2.5)
         caption(page, "Claude reads the bill; all maths is done in Python", 0.5)
         page.get_by_role("button", name="Read this bill").click()
-        page.get_by_text("Payable by due date").wait_for(timeout=180_000)
+        page.locator(".sb-w1").wait_for(timeout=180_000)
         time.sleep(1)
 
-        scroll_to(page, ".sb-balance", 0.5)
-        caption(page, "Amount due, units, and arithmetic checks at the top", 3)
-        scroll_to(page, ".sb-dates", 0.5)
-        caption(page, "Key dates: when to pay and when the late fee starts", 4)
-        scroll_to(page, ".sb-card", 0.5)
-        caption(page, "The bill in one card: charges, taxes, arrears, late amount", 3.5)
-        scroll_to(page, ".sb-rows:has(.sb-why)", 0.5)
-        caption(page, "Every charge and tax, line by line (credits in green)", 3)
-        page.locator(".sb-why summary").first.click()
-        caption(page, "Tap any line for a plain explanation in English and Urdu", 4)
-        if page.locator("[data-testid='stVegaLiteChart'], [data-testid='stArrowVegaLiteChart']").count():
-            scroll_to(page, "[data-testid='stVegaLiteChart'], [data-testid='stArrowVegaLiteChart']", 0.5)
-            caption(page, "12-month usage history, as printed on the bill", 3.5)
-
+        scroll_to(page, ".sb-w1", 0.5)
+        caption(page, "Amount due, the due date and what paying late costs", 4)
+        scroll_to(page, ".sb-wcard", 0.5)
+        caption(page, "Where the money goes, and your usage against your own normal", 4.5)
         scroll_to(page, "text=Ask about this bill", 0.5)
         caption(page, "Ask questions in plain words", 2)
         for q in QUESTIONS:
@@ -113,6 +103,10 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
             page.locator(".sb-q", has_text=q).wait_for(timeout=120_000)
             scroll_to(page, ".sb-q", 0.5)
             caption(page, f"Q: {q}", 4.5)
+        page.get_by_text("Full bill details").first.click()
+        scroll_to(page, ".sb-rows:has(.sb-why)", 0.5)
+        page.locator(".sb-why summary").first.click()
+        caption(page, "Every charge and tax line, with a plain explanation in English and Urdu", 4)
         expander = page.get_by_text("How this was calculated")
         if expander.count():
             expander.first.click()
@@ -134,7 +128,7 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
             scroll_to(page, ".sb-table", 0.5)
             caption(page, "Every charge and tax side by side", 4)
 
-        page.get_by_role("tab", name="Generate results (batch)").click()
+        page.get_by_role("tab", name="Batch (CSV)").click()
         time.sleep(1)
         caption(page, "Batch mode writes level1.csv and level2.csv from the challenge templates", 4)
         if batch:
