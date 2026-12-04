@@ -18,6 +18,7 @@ from sadabill.batch import run_batch
 from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
 from sadabill.compare import compare_bills, summary_sentence
+from sadabill import deploy
 from sadabill.explain import explain
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
@@ -29,6 +30,11 @@ from sadabill.presentation import key_date_cards, nice_date, pkr
 
 st.set_page_config(page_title="SadaBill: electricity bill decoder", page_icon="⚡", layout="wide")
 st.markdown(css(), unsafe_allow_html=True)
+try:
+    deploy.load_secrets_into_env(st.secrets)
+except Exception:  # noqa: BLE001 - no secrets file when running locally
+    pass
+PUBLIC = deploy.public_mode()
 
 SUGGESTED_QUESTIONS = [
     "How much of my bill is taxes?",
@@ -54,9 +60,10 @@ except ConfigError as exc:
 
 with st.sidebar:
     has_key = bool(settings and settings.has_api_key)
+    key_note = ("Ready" if has_key else "Not configured on this server") if PUBLIC else (
+        "Anthropic key found" if has_key else "Missing: add it to source/.env")
     sidebar = [ui.section_label("Setup"),
-               ui.rows([ui.row("key", "API key", "Anthropic key found" if has_key else "Missing: add it to source/.env",
-                               dot=not has_key)])]
+               ui.rows([ui.row("key", "Bill reader" if PUBLIC else "API key", key_note, dot=not has_key)])]
     if settings:
         sidebar.append(ui.rows([ui.row("cpu", "Models", f"Reads with {settings.extraction_model}; answers with "
                                        f"{settings.answer_model}. All maths in Python.")]))
@@ -69,12 +76,35 @@ with st.sidebar:
                "utility or NEPRA"),
     ])]
     st.markdown("".join(sidebar), unsafe_allow_html=True)
-    if not has_key:
+    if not has_key and not PUBLIC:
         st.caption("Copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
 
 st.markdown(ui.hero(), unsafe_allow_html=True)
 
-tab_decode, tab_compare, tab_batch = st.tabs(["Decode a bill", "Compare two bills", "Generate results (batch)"])
+if not deploy.passcode_ok(st.session_state.get("passcode")):
+    with st.form("passcode_form"):
+        st.markdown("### Enter the passcode")
+        st.caption("This shared demo is invite-only. Ask the person who sent you the link for the passcode.")
+        entered = st.text_input("Passcode", type="password")
+        if st.form_submit_button("Open SadaBill", type="primary"):
+            st.session_state["passcode"] = entered
+            if deploy.passcode_ok(entered):
+                st.rerun()
+            st.error("That passcode didn't match. Check it and try again.")
+    st.stop()
+
+
+def read_bill(image):
+    """Extract a bill, counting it against the public per-visit cap when hosted."""
+    deploy.check_budget(st.session_state, "reads")
+    return extract_bill(image, settings=settings)
+
+
+if PUBLIC:
+    tab_decode, tab_compare = st.tabs(["Decode a bill", "Compare two bills"])
+    tab_batch = None
+else:
+    tab_decode, tab_compare, tab_batch = st.tabs(["Decode a bill", "Compare two bills", "Generate results (batch)"])
 
 
 # ---------- decode tab ----------
@@ -179,6 +209,7 @@ def render_qa(ext: Extraction, key: str) -> None:
     if st.button("Ask", type="primary", key=f"ask_{key}") and question.strip():
         try:
             with st.spinner("Working out the answer from your bill..."):
+                deploy.check_budget(st.session_state, "questions")
                 st.session_state[f"answer_{key}"] = answer_question(ext, question)
         except FRIENDLY_ERRORS + (ValueError,) as exc:
             st.error(str(exc))
@@ -196,7 +227,7 @@ with tab_decode:
     upload_col, image_col = st.columns([1, 1])
     with upload_col:
         uploaded = st.file_uploader("Upload a bill photo or scan", type=[s.strip(".") for s in IMAGE_SUFFIXES])
-        samples = _sample_bills()
+        samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
             choice = st.selectbox("Or pick a training bill", ["(none)"] + [p.name for p in samples])
@@ -224,7 +255,7 @@ with tab_decode:
                 if st.button("Read this bill", type="primary", width="stretch"):
                     try:
                         with st.spinner("Reading the bill (about 20 to 60 seconds)..."):
-                            st.session_state[f"ext_{key}"] = extract_bill(image, settings=settings)
+                            st.session_state[f"ext_{key}"] = read_bill(image)
                         st.rerun()  # redraw with the photo folded away and the results first
                     except FRIENDLY_ERRORS as exc:
                         st.error(str(exc))
@@ -325,7 +356,7 @@ with tab_compare:
                     for i, (img, k) in enumerate(exts, start=1):
                         if not st.session_state.get(k):
                             with st.spinner(f"Reading bill {i} of 2 (about 20 to 60 seconds each)..."):
-                                st.session_state[k] = extract_bill(img, settings=settings)
+                                st.session_state[k] = read_bill(img)
                     st.rerun()
                 except FRIENDLY_ERRORS as exc:
                     st.error(str(exc))
@@ -338,32 +369,33 @@ with tab_compare:
 
 
 # ---------- batch tab ----------
-with tab_batch:
-    st.markdown("Run the solution on a folder of bills and write `level1.csv` and `level2.csv` from the templates. "
-                "This is the same code as `python run_batch.py`.")
-    c1, c2, c3 = st.columns(3)
-    bills_dir = Path(c1.text_input("Bills folder", str(REPO_DIR / "data" / "test" / "bills")))
-    templates_dir = Path(c2.text_input("Templates folder", str(REPO_DIR / "data" / "test" / "csv")))
-    out_dir = Path(c3.text_input("Output folder", str(REPO_DIR / "output")))
-    use_cache = st.checkbox("Reuse cached results (faster, no repeat API cost)", value=True)
-    if st.button("Generate results", type="primary"):
-        bar = st.progress(0.0, text="Starting...")
-        try:
-            result = run_batch(bills_dir, templates_dir, out_dir, settings=settings, use_cache=use_cache,
-                               progress=lambda d, t, m: bar.progress(d / max(t, 1), text=m))
-        except FRIENDLY_ERRORS + (FileNotFoundError, ValueError) as exc:
-            st.error(str(exc))
-        else:
-            bar.progress(1.0, text="Done")
-            if result.ok:
-                st.success(f"Wrote {result.bills} bills and {result.questions} answers.")
-            for e in result.errors:
-                st.error(e)
-            for bill_id, msgs in result.flagged.items():
-                st.warning(f"{bill_id}: " + "; ".join(msgs))
-            problems = validate_outputs(out_dir, templates_dir, expected_l1=None, expected_l2=None)
-            for p in problems:
-                st.error(f"Format problem: {p}")
-            for path in (result.level1_path, result.level2_path):
-                st.download_button(f"Download {path.name}", path.read_bytes(), file_name=path.name, mime="text/csv")
-            st.dataframe(pd.read_csv(result.level2_path), hide_index=True, width="stretch")
+if tab_batch is not None:
+    with tab_batch:
+        st.markdown("Run the solution on a folder of bills and write `level1.csv` and `level2.csv` from the templates. "
+                    "This is the same code as `python run_batch.py`.")
+        c1, c2, c3 = st.columns(3)
+        bills_dir = Path(c1.text_input("Bills folder", str(REPO_DIR / "data" / "test" / "bills")))
+        templates_dir = Path(c2.text_input("Templates folder", str(REPO_DIR / "data" / "test" / "csv")))
+        out_dir = Path(c3.text_input("Output folder", str(REPO_DIR / "output")))
+        use_cache = st.checkbox("Reuse cached results (faster, no repeat API cost)", value=True)
+        if st.button("Generate results", type="primary"):
+            bar = st.progress(0.0, text="Starting...")
+            try:
+                result = run_batch(bills_dir, templates_dir, out_dir, settings=settings, use_cache=use_cache,
+                                   progress=lambda d, t, m: bar.progress(d / max(t, 1), text=m))
+            except FRIENDLY_ERRORS + (FileNotFoundError, ValueError) as exc:
+                st.error(str(exc))
+            else:
+                bar.progress(1.0, text="Done")
+                if result.ok:
+                    st.success(f"Wrote {result.bills} bills and {result.questions} answers.")
+                for e in result.errors:
+                    st.error(e)
+                for bill_id, msgs in result.flagged.items():
+                    st.warning(f"{bill_id}: " + "; ".join(msgs))
+                problems = validate_outputs(out_dir, templates_dir, expected_l1=None, expected_l2=None)
+                for p in problems:
+                    st.error(f"Format problem: {p}")
+                for path in (result.level1_path, result.level2_path):
+                    st.download_button(f"Download {path.name}", path.read_bytes(), file_name=path.name, mime="text/csv")
+                st.dataframe(pd.read_csv(result.level2_path), hide_index=True, width="stretch")

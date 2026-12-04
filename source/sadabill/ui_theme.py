@@ -227,9 +227,12 @@ def css() -> str:
     border: none; transition: background .15s ease, transform .05s ease; }}
   .stButton button p, .stDownloadButton button p {{ font-size: 17px; font-weight: 600; }}
   .stButton button:active, .stDownloadButton button:active {{ transform: scale(0.98); }}
-  button[data-testid="stBaseButton-primary"] {{ background: {t['lime_500']}; color: {t['forest_900']}; }}
-  button[data-testid="stBaseButton-primary"]:hover {{ background: {t['lime_600']}; color: {t['forest_900']}; }}
-  button[data-testid="stBaseButton-primary"] p {{ color: {t['forest_900']}; font-weight: 600; }}
+  button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"] {{
+    background: {t['lime_500']}; color: {t['forest_900']}; }}
+  button[data-testid="stBaseButton-primary"]:hover, button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+    background: {t['lime_600']}; color: {t['forest_900']}; }}
+  button[data-testid="stBaseButton-primary"] p, button[data-testid="stBaseButton-primaryFormSubmit"] p {{
+    color: {t['forest_900']}; font-weight: 600; }}
   button[data-testid="stBaseButton-secondary"] {{ background: {t['lime_100']}; color: {t['forest_900']}; }}
   button[data-testid="stBaseButton-secondary"]:hover {{ background: {t['lime_150']}; color: {t['forest_900']};
     border: none; }}

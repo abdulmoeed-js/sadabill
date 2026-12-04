@@ -1,0 +1,45 @@
+# Deploying SadaBill (shared link)
+
+Nothing here is live yet. Deploying creates a web address anyone with the link can open, so do it only when
+the owner has decided to share the app. The GitHub repo can stay private: Streamlit Community Cloud can
+deploy from a private repo once you grant it access (it needs admin rights on the repo).
+
+## What the hosted app does differently
+
+Set `SADABILL_PUBLIC = "1"` in the host's secrets to turn on public mode:
+
+- The **batch tab is hidden** (it reads and writes folders on the server).
+- The training-bill picker is hidden (`data/` is not in the repo).
+- Each visit can read at most `SADABILL_MAX_READS` bills (default 6) and ask `SADABILL_MAX_QUESTIONS`
+  questions (default 20), so a shared link can't run up API cost.
+- If `SADABILL_PASSCODE` is set, visitors must enter it before seeing anything. Recommended for a first share.
+- Bill images go to the Anthropic API for reading and are not stored. Extracted bill data (no names, numbers
+  or addresses) is cached on the server's disk, which Community Cloud wipes when the app restarts.
+
+## Streamlit Community Cloud, step by step
+
+1. Go to share.streamlit.io, sign in with GitHub, and allow access to private repos.
+2. **Create app** > from GitHub: repo `abdulmoeed-js/sadabill`, branch = the default branch,
+   main file `source/app.py`.
+3. **Advanced settings**: Python 3.12, then paste the secrets below.
+4. Deploy. The theme comes from `.streamlit/config.toml` at the repo root (a copy of `source/.streamlit/config.toml`;
+   a test keeps them identical). Dependencies come from `source/requirements.txt`.
+5. Open the link, enter the passcode, read one training bill, and check the sidebar says "Bill reader: Ready".
+
+```toml
+# Secrets (Community Cloud > app > Settings > Secrets). Never commit these.
+ANTHROPIC_API_KEY = "sk-ant-..."
+SADABILL_PUBLIC = "1"
+SADABILL_PASSCODE = "choose-a-passcode"
+SADABILL_MAX_READS = "6"
+SADABILL_MAX_QUESTIONS = "20"
+```
+
+Root-level secrets are copied into environment variables by `sadabill/deploy.py`, so the app reads them the
+same way it reads `source/.env` locally.
+
+## Before sharing the link
+
+- Set a monthly spend limit on the Anthropic API key you use here (Anthropic Console > Limits).
+- The challenge rules don't require a hosted app; the submission is the repo or ZIP.
+- To take the app down, delete it from the Community Cloud dashboard; the link stops working at once.

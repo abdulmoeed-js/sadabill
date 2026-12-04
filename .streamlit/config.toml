@@ -1,0 +1,38 @@
+# SadaBill design system v1. Kept identical to source/.streamlit/config.toml (tests/test_deploy.py checks it):
+# hosts such as Streamlit Community Cloud read this root copy, local runs from source/ read the other.
+[theme]
+base = "light"
+primaryColor = "#AEE57E"            # lime-500: primary pill fill
+backgroundColor = "#FFFFFF"         # white
+secondaryBackgroundColor = "#F3F4F3" # surface: cards, inputs
+textColor = "#0E0F0C"               # ink-900
+linkColor = "#1D3208"               # forest-900
+linkUnderline = true
+borderColor = "#E7E7E3"             # line
+showWidgetBorder = true
+baseRadius = "16px"                 # radius-input
+buttonRadius = "9999px"             # radius-pill
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+baseFontSize = 16
+greenColor = "#204B2B"
+greenBackgroundColor = "#E6F5D8"
+redColor = "#BA3836"
+redBackgroundColor = "#FCE8E6"
+orangeColor = "#8A5A00"
+orangeBackgroundColor = "#FFF4DB"
+yellowColor = "#8A5A00"
+yellowBackgroundColor = "#FFF4DB"
+chartCategoricalColors = ["#AEE57E", "#1D3208", "#454745", "#CECFCE"]
+showSidebarBorder = false
+
+[theme.sidebar]
+backgroundColor = "#FBFBFB"         # canvas
+secondaryBackgroundColor = "#F3F4F3"
+
+[server]
+maxUploadSize = 20
+
+[browser]
+gatherUsageStats = false
