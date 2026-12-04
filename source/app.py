@@ -274,7 +274,8 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
     new_month = nice_date(m_new) if m_new else "Newer bill"
     if old_month == new_month:
         old_month, new_month = f"{old_month} (1)", f"{new_month} (2)"
-    st.markdown(f'<div class="sb-answer" role="status">{escape(summary_sentence(result, pkr).replace("PKR ", "PKR\u00a0"))}</div>',
+    headline = summary_sentence(result, pkr).replace("PKR ", "PKR\u00a0")  # keep amounts on one line
+    st.markdown(f'<div class="sb-answer" role="status">{escape(headline)}</div>',
                 unsafe_allow_html=True)
     st.markdown(ui.compare_tiles(widgets.compare_tiles(result), old_month, new_month), unsafe_allow_html=True)
     body = []
