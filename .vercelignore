@@ -1,0 +1,10 @@
+source/tests/
+source/cache/
+source/trajectory/
+demo/
+output/
+data/
+**/__pycache__/
+.env
+**/.env
+**/secrets.toml
