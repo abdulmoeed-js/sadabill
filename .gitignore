@@ -17,3 +17,7 @@ data/
 .DS_Store
 .idea/
 .vscode/
+
+# Demo recordings (large; attach to the submission instead)
+demo/*.webm
+demo/*.mp4
