@@ -26,12 +26,10 @@ def empty_level1() -> dict[str, Any]:
     return {f: ([] if f in ("charges", "taxes") else None) for f in LEVEL1_FIELDS}
 
 
-def _nullable(schema: dict) -> dict:
-    return {"anyOf": [schema, {"type": "null"}]}
-
-
 _STR = {"type": "string"}
-_NSTR = _nullable(_STR)
+# The API caps structured-output schemas at 16 union-typed (nullable) parameters, so "not printed"
+# is an empty string here instead of null. The normalisers map "" to None.
+_NSTR = _STR
 _DATE = {
     "type": "object",
     "properties": {"printed": _NSTR, "iso": _NSTR},
@@ -60,7 +58,7 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
     "properties": {
         "is_electricity_bill": {"type": "boolean"},
         "image_quality": {"type": "string", "enum": ["good", "fair", "poor"]},
-        "provider": _nullable({"type": "string", "enum": PROVIDERS}),
+        "provider": {"type": "string", "enum": PROVIDERS + [""]},
         "tariff": _NSTR,
         "sanctioned_load": _NSTR,
         "bill_month": _DATE,
