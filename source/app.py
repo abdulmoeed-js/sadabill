@@ -17,6 +17,7 @@ from sadabill.answer import answer_question
 from sadabill.batch import run_batch
 from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
+from sadabill.compare import compare_bills, summary_sentence
 from sadabill.explain import explain
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
@@ -73,7 +74,7 @@ with st.sidebar:
 
 st.markdown(ui.hero(), unsafe_allow_html=True)
 
-tab_decode, tab_batch = st.tabs(["Decode a bill", "Generate results (batch)"])
+tab_decode, tab_compare, tab_batch = st.tabs(["Decode a bill", "Compare two bills", "Generate results (batch)"])
 
 
 # ---------- decode tab ----------
@@ -241,6 +242,99 @@ with tab_decode:
             st.markdown(ui.action_card("sparkle", "Ask in plain words",
                                        "Why is it this much? What if I pay late? How does it compare?"),
                         unsafe_allow_html=True)
+
+
+# ---------- compare tab ----------
+def _cell(kind: str, value) -> str:
+    if value is None:
+        return "Not shown"
+    if kind == "money":
+        return pkr(value)
+    if kind == "units":
+        return f"{value:,g}"
+    return nice_date(value) if kind == "text" and isinstance(value, str) and value[:2] == "20" else str(value)
+
+
+def _change(kind: str, row: dict) -> tuple[str, str]:
+    ch, chp = row["change"], row["change_pct"]
+    if kind == "text":
+        return ("Same" if row["old"] == row["new"] else "Different"), ""
+    if ch is None:
+        return "Not shown", ""
+    if ch == 0:
+        return "No change", ""
+    sign = "+" if ch > 0 else "-"
+    text = f"{sign}{pkr(abs(ch))}" if kind == "money" else f"{sign}{abs(ch):,g}"
+    return text, (f"{sign}{abs(chp):,.1f}%" if chp is not None else "")
+
+
+def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
+    result = compare_bills(ext_a.level1, ext_b.level1)
+    rows = result["rows"]
+    m_old, m_new = result["months"]
+    old_month = nice_date(m_old) if m_old else "Older bill"
+    new_month = nice_date(m_new) if m_new else "Newer bill"
+    if old_month == new_month:
+        old_month, new_month = f"{old_month} (1)", f"{new_month} (2)"
+    st.markdown(f'<div class="sb-answer" role="status">{escape(summary_sentence(result, pkr))}</div>',
+                unsafe_allow_html=True)
+    if result["swapped"]:
+        st.caption("Shown oldest first, by bill month.")
+    body = []
+    groups_done = set()
+    for r in rows:
+        group = r.get("line")
+        if group and group not in groups_done:
+            body.append(("sb-tr-group", ["Charges" if group == "charge" else "Taxes and duties"]))
+            groups_done.add(group)
+        ch, chp = _change(r["kind"], r)
+        cls = "sb-tr-sub" if group else ("sb-tr-total" if r["label"] in ("This month's bill",
+                                                                        "Payable by due date") else "")
+        body.append((cls, [r["label"], _cell(r["kind"], r["old"]), _cell(r["kind"], r["new"]), ch, chp]))
+    st.markdown(ui.table(f"Comparison of the {old_month} and {new_month} bills",
+                         ["", old_month, new_month, "Change", "Change %"], body), unsafe_allow_html=True)
+    st.caption("Every number is computed in Python from the two bills as printed. Line types that appear on "
+               "only one bill show PKR 0 on the other.")
+
+
+with tab_compare:
+    st.markdown("### Compare two bills")
+    st.caption("Upload two bills, for example last month and this month, to see what changed and why.")
+    col_a, col_b = st.columns(2)
+    exts = []
+    for col, label, slot in ((col_a, "First bill", "a"), (col_b, "Second bill", "b")):
+        with col:
+            up = st.file_uploader(label, type=[x.strip(".") for x in IMAGE_SUFFIXES], key=f"cmp_up_{slot}")
+            if up:
+                try:
+                    img = prepare_image(up.getvalue())
+                except ImageError as exc:
+                    st.error(str(exc))
+                    img = None
+                if img:
+                    with st.expander(f"Show the {label.lower()} photo"):
+                        st.image(img.pil, width="stretch", alt=f"Photo of the {label.lower()}.")
+                    exts.append((img, f"ext_{img.sha256[:16]}"))
+    if len(exts) == 2:
+        if exts[0][1] == exts[1][1]:
+            st.warning("Both uploads are the same image. Upload two different bills to compare.")
+        else:
+            ready = all(st.session_state.get(k) for _, k in exts)
+            if not ready and st.button("Read both bills", type="primary", width="stretch"):
+                try:
+                    for i, (img, k) in enumerate(exts, start=1):
+                        if not st.session_state.get(k):
+                            with st.spinner(f"Reading bill {i} of 2 (about 20 to 60 seconds each)..."):
+                                st.session_state[k] = extract_bill(img, settings=settings)
+                    st.rerun()
+                except FRIENDLY_ERRORS as exc:
+                    st.error(str(exc))
+            if ready:
+                render_compare(st.session_state[exts[0][1]], st.session_state[exts[1][1]])
+    else:
+        st.markdown(ui.action_card("scale", "Upload two bills",
+                                   "See which charges and taxes went up or down, and by how much"),
+                    unsafe_allow_html=True)
 
 
 # ---------- batch tab ----------

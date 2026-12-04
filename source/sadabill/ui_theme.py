@@ -177,6 +177,31 @@ def date_widgets(cards: list[dict]) -> str:
             '</section>')
 
 
+def table(caption: str, headers: list[str], body: list[tuple[str, list[str]]]) -> str:
+    """Accessible HTML table. body: (row class, cells); first cell is the row header.
+
+    Row classes: "" normal, "sb-tr-group" group heading row, "sb-tr-sub" indented line, "sb-tr-total" bold.
+    Cells are escaped here; a cell starting with "+" or "-" in the last column is coloured by direction.
+    """
+    head = "".join(f'<th scope="col">{escape(h)}</th>' for h in headers)
+    rows_html = []
+    for cls, cells in body:
+        if cls == "sb-tr-group":
+            rows_html.append(f'<tr class="{cls}"><th scope="rowgroup" colspan="{len(headers)}">'
+                             f'{escape(cells[0])}</th></tr>')
+            continue
+        tds = []
+        for i, c in enumerate(cells[1:], start=1):
+            tone = ""
+            if i >= len(headers) - 2 and c[:1] in "+-" and c not in ("-", "+"):
+                tone = ' class="sb-up"' if c.startswith("+") else ' class="sb-down"'
+            tds.append(f"<td{tone}>{escape(c)}</td>")
+        rows_html.append(f'<tr class="{cls}"><th scope="row">{escape(cells[0])}</th>{"".join(tds)}</tr>')
+    return (f'<div class="sb-table-wrap" role="region" aria-label="{escape(caption)}" tabindex="0">'
+            f'<table class="sb-table"><caption class="sb-sr-only">{escape(caption)}</caption>'
+            f'<thead><tr>{head}</tr></thead><tbody>{"".join(rows_html)}</tbody></table></div>')
+
+
 def action_card(icon_name: str, title: str, subtitle: str) -> str:
     """Dashed action card (empty state / start something)."""
     return (f'<div class="sb-dash">{ring(icon_name, plus=True)}<div class="sb-row-main">'
@@ -309,6 +334,22 @@ def css() -> str:
   .sb-why p {{ margin: 6px 0 0; font-size: 15px; line-height: 22px; color: {t['ink_600']}; }}
   .sb-why .sb-ur {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 16px; line-height: 2.1; color: {t['ink_900']};
     text-align: right; }}
+  /* ---- comparison table ---- */
+  .sb-table-wrap {{ overflow-x: auto; border-radius: {t['radius_action']}; background: {t['surface']};
+    padding: 8px 16px; margin: 8px 0 16px; }}
+  .sb-table {{ width: 100%; border-collapse: collapse; font-size: 15px; }}
+  .sb-table th, .sb-table td {{ padding: 10px 8px; text-align: right; border-bottom: 1px solid {t['line']};
+    white-space: nowrap; color: {t['ink_900']}; font-weight: 400; }}
+  .sb-table thead th {{ color: {t['ink_600']}; font-size: 14px; font-weight: 600; }}
+  .sb-table th[scope="row"], .sb-table thead th:first-child {{ text-align: left; white-space: normal; }}
+  .sb-table th[scope="row"] {{ font-weight: 600; }}
+  .sb-table tr:last-child th, .sb-table tr:last-child td {{ border-bottom: none; }}
+  .sb-table .sb-tr-group th {{ text-align: left; color: {t['ink_600']}; font-size: 14px; font-weight: 600;
+    padding-top: 18px; }}
+  .sb-table .sb-tr-sub th[scope="row"] {{ padding-left: 24px; font-weight: 400; }}
+  .sb-table .sb-tr-total th, .sb-table .sb-tr-total td {{ font-weight: 700; }}
+  .sb-table td.sb-up {{ color: {t['danger_700']}; }}
+  .sb-table td.sb-down {{ color: {t['forest_700']}; }}
   /* ---- key date widgets ---- */
   .sb-dates-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 8px 0 16px; }}
   .sb-date {{ background: {t['surface']}; border-radius: {t['radius_action']}; padding: 16px 18px; min-height: 112px;
