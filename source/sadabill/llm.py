@@ -48,6 +48,13 @@ def _loggable_content(content: Any) -> Any:
                 out.append({"type": "text", "text": scrub(block.get("text", ""))})
             elif isinstance(block, dict):
                 out.append({k: (scrub(v) if isinstance(v, str) else v) for k, v in block.items()})
+            elif hasattr(block, "model_dump"):  # SDK content blocks echoed back in tool loops
+                data = block.model_dump(exclude_none=True)
+                data.pop("signature", None)
+                data.pop("data", None)
+                if "text" in data:
+                    data["text"] = scrub(data["text"])
+                out.append(data)
             else:
                 out.append(str(block))
         return out
