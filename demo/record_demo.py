@@ -122,10 +122,11 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
             inputs.nth(2).set_input_files(str(bill2))
             time.sleep(2)
             page.get_by_role("button", name="Read both bills").click()
-            page.locator(".sb-table").wait_for(timeout=240_000)
-            scroll_to(page, ".sb-answer[role=status]", 0.5)
+            page.get_by_text("Every line compared").wait_for(timeout=240_000)
+            scroll_to(page, ".sb-answer[role=status]:visible", 0.5)
             caption(page, "What changed, and the line that drove it, all computed in Python", 5)
-            scroll_to(page, ".sb-table", 0.5)
+            page.get_by_text("Every line compared").first.click()  # the full table is folded by default
+            scroll_to(page, ".sb-table:visible", 0.5)
             caption(page, "Every charge and tax side by side", 4)
 
         page.get_by_role("tab", name="Batch (CSV)").click()

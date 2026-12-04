@@ -67,3 +67,26 @@ def test_history_sorted_oldest_first():
 
 def test_unknown_provider_becomes_null():
     assert build_level1(_raw(provider="WAPDA"))["provider"] is None
+
+
+def _count_unions(node) -> int:
+    if isinstance(node, dict):
+        own = int("anyOf" in node or isinstance(node.get("type"), list))
+        return own + sum(_count_unions(v) for v in node.values())
+    if isinstance(node, list):
+        return sum(_count_unions(v) for v in node)
+    return 0
+
+
+def test_extraction_schema_within_api_union_limit():
+    # The API rejects structured-output schemas with more than 16 union-typed parameters (HTTP 400).
+    from sadabill.schema import EXTRACTION_SCHEMA
+    assert _count_unions(EXTRACTION_SCHEMA) <= 16
+
+
+def test_empty_strings_mean_not_printed():
+    level1 = build_level1(_raw(provider="", tariff="", arrears="", total_charges="",
+                               due_date={"printed": "", "iso": ""}, payable_after_due_date=[]))
+    assert level1["provider"] is None and level1["tariff"] is None and level1["arrears"] is None
+    assert level1["total_charges"] is None and level1["due_date"] is None
+    assert level1["payable_after_due_date"] is None

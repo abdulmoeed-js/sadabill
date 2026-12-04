@@ -21,3 +21,6 @@ data/
 # Streamlit secrets: never commit
 .streamlit/secrets.toml
 source/.streamlit/secrets.toml
+
+# Model result caches (local, may hold bill text)
+source/cache/*/

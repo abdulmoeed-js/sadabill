@@ -60,3 +60,10 @@ def test_still_wrong_after_retry_is_flagged_not_fixed(settings, monkeypatch):  #
     result = extract_mod.extract_bill(prepare_image(_png()), settings=settings)
     assert result.level1["units_consumed"] == 200  # kept as printed/read, not recalculated
     assert [c["name"] for c in result.flagged] == ["readings_match_units"]
+
+
+def test_credit_covering_bill_is_not_flagged():
+    # KESC_0004 pattern: net-metering credit exceeds the bill, so "Amount Due" is printed as 0.
+    results = run_checks(build_level1(_good_raw(arrears="91,877.02CR", payable_within_due_date="0")))
+    check = next(r for r in results if r.name == "payable_matches_bill_plus_arrears")
+    assert check.ok

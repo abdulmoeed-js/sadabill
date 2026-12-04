@@ -83,10 +83,13 @@ def run_checks(level1: dict[str, Any]) -> list[CheckResult]:
     within, arrears = level1.get("payable_within_due_date"), level1.get("arrears")
     if current_bill is not None and within is not None:
         s = current_bill + (arrears or 0)
-        ok = _close(s, within, 5.0)
+        # A net credit (bill + arrears below zero) is printed as "Amount Due 0", not a negative payable.
+        credit_covers_bill = s < 0 and abs(within) < 0.005
+        ok = _close(s, within, 5.0) or credit_covers_bill
         results.append(CheckResult(
             "payable_matches_bill_plus_arrears", ok, "soft",
-            "current_bill plus arrears equals payable_within_due_date" if ok else
+            ("credit balance covers the bill, so nothing is payable" if credit_covers_bill else
+             "current_bill plus arrears equals payable_within_due_date") if ok else
             f"current_bill + arrears is {_fmt(s)}, but payable_within_due_date is {_fmt(within)} "
             "(can be normal with deferred amounts or installments)",
         ))
