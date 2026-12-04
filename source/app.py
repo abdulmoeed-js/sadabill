@@ -24,9 +24,10 @@ from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
 from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
+from sadabill import widgets
 from sadabill.ui_theme import css
 from sadabill.validate import validate_outputs
-from sadabill.presentation import key_date_cards, nice_date, pkr
+from sadabill.presentation import nice_date, pkr
 
 st.set_page_config(page_title="SadaBill: electricity bill decoder", page_icon="⚡", layout="wide")
 st.markdown(css(), unsafe_allow_html=True)
@@ -36,14 +37,6 @@ except Exception:  # noqa: BLE001 - no secrets file when running locally
     pass
 PUBLIC = deploy.public_mode()
 
-SUGGESTED_QUESTIONS = [
-    "How much of my bill is taxes?",
-    "Why is my bill this amount, line by line?",
-    "How does this month's usage compare with my history?",
-    "How many months in my history went above 200 units?",
-    "How much extra will I pay if I pay after the due date?",
-    "What is my average cost per unit?",
-]
 FRIENDLY_ERRORS = (ImageError, NotABillError, ModelError, ConfigError)
 
 
@@ -79,7 +72,7 @@ with st.sidebar:
     if not has_key and not PUBLIC:
         st.caption("Copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
 
-st.markdown(ui.hero(), unsafe_allow_html=True)
+st.markdown(ui.hero_compact(), unsafe_allow_html=True)
 
 if not deploy.passcode_ok(st.session_state.get("passcode")):
     with st.form("passcode_form"):
@@ -101,10 +94,10 @@ def read_bill(image):
 
 
 if PUBLIC:
-    tab_decode, tab_compare = st.tabs(["Decode a bill", "Compare two bills"])
+    tab_decode, tab_compare = st.tabs(["Read a bill", "Compare"])
     tab_batch = None
 else:
-    tab_decode, tab_compare, tab_batch = st.tabs(["Decode a bill", "Compare two bills", "Generate results (batch)"])
+    tab_decode, tab_compare, tab_batch = st.tabs(["Read a bill", "Compare", "Batch (CSV)"])
 
 
 # ---------- decode tab ----------
@@ -129,38 +122,26 @@ def _line_rows(lines: list[dict], labels: dict, icons: dict, default_icon: str) 
 
 
 def render_details(ext: Extraction) -> None:
+    """Four widgets every bill gets, then one folded section with everything else on the bill."""
     l1 = ext.level1
-    if ext.flagged:
-        status = ui.tag(f"{len(ext.flagged)} number(s) to check", "alert").replace("sb-tag", "sb-tag sb-warn", 1)
-    elif ext.checks:
-        status = ui.tag(f"Checks passed {sum(c['ok'] for c in ext.checks)}/{len(ext.checks)}", "check")
-        status = status.replace("sb-tag", "sb-tag sb-ok", 1)
-    else:
-        status = ""
-    chips = [ui.tag(f"{show(l1['units_consumed'])} units", "bolt")] + ([status] if status else [])
-    st.markdown(ui.balance("Payable by due date", pkr(l1["payable_within_due_date"]), chips),
-                unsafe_allow_html=True)
-    st.markdown(ui.date_widgets(key_date_cards(l1)), unsafe_allow_html=True)
-
-    if ext.flagged:
-        st.warning("Some numbers on this bill don't add up after a second reading, so check them against the "
-                   "paper bill:\n\n" + "\n".join(f"- {c['message']}" for c in ext.flagged))
     if ext.image_quality == "poor":
-        st.warning("The image is hard to read in places. Fields that couldn't be read are shown as 'Not shown'.")
+        st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
+    st.markdown(ui.amount_card(widgets.amount_due(l1, ext.checks, ext.flagged)), unsafe_allow_html=True)
+    if ext.flagged:
+        st.warning("Check these against the paper bill:\n\n" + "\n".join(f"- {c['message']}" for c in ext.flagged))
+    st.markdown('<div class="sb-wgrid">' + ui.split_card(widgets.money_split(l1))
+                + ui.usage_card(widgets.usage(l1, ext.history)) + "</div>", unsafe_allow_html=True)
 
-    month = nice_date(l1["bill_month"]) if l1["bill_month"] else None
-    summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], month) if v) or "Your bill"
-    if l1["sanctioned_load_kw"] is not None:
-        summary += f" · {l1['sanctioned_load_kw']} kW load"
-    st.markdown(ui.summary_card("This month's bill", summary, [
-        ("receipt", "Charges", pkr(l1["total_charges"])),
-        ("percent", "Taxes", pkr(l1["total_taxes"])),
-        ("clock", "Arrears", pkr(l1["arrears"])),
-        ("alert", "After due date", pkr(l1["payable_after_due_date"])),
-    ]), unsafe_allow_html=True)
 
-    left, right = st.columns(2, gap="large")
-    with left:
+def render_full_details(ext: Extraction) -> None:
+    """Every line, reading and date on the bill. Folded by default so the first view stays short."""
+    l1 = ext.level1
+    with st.expander("Full bill details: every charge, tax, reading and date"):
+        month = nice_date(l1["bill_month"]) if l1["bill_month"] else None
+        summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], month) if v) or "Your bill"
+        if l1["sanctioned_load_kw"] is not None:
+            summary += f" · {l1['sanctioned_load_kw']} kW load"
+        st.caption(summary)
         st.markdown(ui.section_label("Charges", f"Total {pkr(l1['total_charges'])}"), unsafe_allow_html=True)
         if l1["charges"]:
             st.markdown(_line_rows(l1["charges"], CHARGE_LABELS, CHARGE_ICONS, "receipt"), unsafe_allow_html=True)
@@ -171,41 +152,33 @@ def render_details(ext: Extraction) -> None:
             st.markdown(_line_rows(l1["taxes"], TAX_LABELS, {}, "percent"), unsafe_allow_html=True)
         else:
             st.caption("No separate tax lines were printed or readable.")
-    with right:
-        st.markdown(ui.section_label("Meter"), unsafe_allow_html=True)
-        st.markdown(ui.rows([
-            ui.row("arrow_down", "Previous reading", value=show(l1["previous_reading"])),
-            ui.row("arrow_up", "Current reading", value=show(l1["current_reading"])),
-            ui.row("bolt", "Units consumed", value=show(l1["units_consumed"])),
-        ]), unsafe_allow_html=True)
         st.markdown(ui.section_label("Totals"), unsafe_allow_html=True)
         st.markdown(ui.rows([
-            ui.row("receipt", "Current bill", value=pkr(l1["current_bill"])),
+            ui.row("receipt", "This month's bill", value=pkr(l1["current_bill"])),
+            ui.row("clock", "Arrears or credit carried over", value=pkr(l1["arrears"])),
             ui.row("check", "Payable within due date", value=pkr(l1["payable_within_due_date"])),
             ui.row("alert", "Payable after due date", value=pkr(l1["payable_after_due_date"])),
         ]), unsafe_allow_html=True)
-
-    history = [h for h in ext.history if h.get("units") is not None and h.get("month")]
-    if history:
-        st.markdown(ui.section_label("Usage history", "Units per month, as printed"), unsafe_allow_html=True)
-        chart = pd.DataFrame({"Month": [h["month"] for h in history], "Units": [h["units"] for h in history]})
-        st.bar_chart(chart, x="Month", y="Units", color=ui.CHART_BAR, sort=False)
-
-    with st.expander("Level 1 JSON"):
+        st.markdown(ui.section_label("Meter and dates"), unsafe_allow_html=True)
+        st.markdown(ui.rows([
+            ui.row("arrow_down", "Previous reading", value=show(l1["previous_reading"])),
+            ui.row("arrow_up", "Current reading", value=show(l1["current_reading"])),
+            ui.row("gauge", "Meter read on", value=nice_date(l1.get("reading_date"))),
+            ui.row("calendar", "Bill issued on", value=nice_date(l1.get("issue_date"))),
+        ]), unsafe_allow_html=True)
+        st.markdown(ui.section_label("Level 1 JSON"), unsafe_allow_html=True)
         st.code(json.dumps(l1, indent=2, ensure_ascii=False), language="json")
         if ext.notes:
             st.caption(f"Reader's notes: {ext.notes}")
 
 
 def render_qa(ext: Extraction, key: str) -> None:
-    st.markdown("### Ask about this bill")
-    st.caption("Tap a question or type your own. Every number is worked out from your bill in Python.")
-    cols = st.columns(3)
-    for i, q in enumerate(SUGGESTED_QUESTIONS):
-        if cols[i % 3].button(q, key=f"sugg_{key}_{i}", width="stretch"):
+    st.markdown(ui.section_label("Ask about this bill"), unsafe_allow_html=True)
+    for i, q in enumerate(widgets.STARTER_QUESTIONS):
+        if st.button(q, key=f"sugg_{key}_{i}", width="stretch"):
             st.session_state[f"question_{key}"] = q
     question = st.text_input("Your question", key=f"question_{key}",
-                             placeholder="For example: why is my bill higher than last month?")
+                             placeholder="Or type your own question", label_visibility="collapsed")
     if st.button("Ask", type="primary", key=f"ask_{key}") and question.strip():
         try:
             with st.spinner("Working out the answer from your bill..."):
@@ -261,18 +234,12 @@ with tab_decode:
                         st.error(str(exc))
             ext = st.session_state.get(f"ext_{key}")
             if ext:
-                st.divider()
                 render_details(ext)
-                st.divider()
                 render_qa(ext, key)
+                render_full_details(ext)
     else:
-        with image_col:
-            st.markdown(ui.action_card("upload", "Upload a bill to start",
-                                       "See every charge and tax line by line, then ask questions about it"),
-                        unsafe_allow_html=True)
-            st.markdown(ui.action_card("sparkle", "Ask in plain words",
-                                       "Why is it this much? What if I pay late? How does it compare?"),
-                        unsafe_allow_html=True)
+        with upload_col:
+            st.caption("K-Electric, LESCO and IESCO bills. We never read your name, address or account numbers.")
 
 
 # ---------- compare tab ----------
@@ -307,10 +274,10 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
     new_month = nice_date(m_new) if m_new else "Newer bill"
     if old_month == new_month:
         old_month, new_month = f"{old_month} (1)", f"{new_month} (2)"
-    st.markdown(f'<div class="sb-answer" role="status">{escape(summary_sentence(result, pkr))}</div>',
+    headline = summary_sentence(result, pkr).replace("PKR ", "PKR\u00a0")  # keep amounts on one line
+    st.markdown(f'<div class="sb-answer" role="status">{escape(headline)}</div>',
                 unsafe_allow_html=True)
-    if result["swapped"]:
-        st.caption("Shown oldest first, by bill month.")
+    st.markdown(ui.compare_tiles(widgets.compare_tiles(result), old_month, new_month), unsafe_allow_html=True)
     body = []
     groups_done = set()
     for r in rows:
@@ -322,14 +289,17 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
         cls = "sb-tr-sub" if group else ("sb-tr-total" if r["label"] in ("This month's bill",
                                                                         "Payable by due date") else "")
         body.append((cls, [r["label"], _cell(r["kind"], r["old"]), _cell(r["kind"], r["new"]), ch, chp]))
-    st.markdown(ui.table(f"Comparison of the {old_month} and {new_month} bills",
-                         ["", old_month, new_month, "Change", "Change %"], body), unsafe_allow_html=True)
-    st.caption("Every number is computed in Python from the two bills as printed. Line types that appear on "
-               "only one bill show PKR 0 on the other.")
+    with st.expander("Every line compared"):
+        if result["swapped"]:
+            st.caption("Shown oldest first, by bill month.")
+        st.markdown(ui.table(f"Comparison of the {old_month} and {new_month} bills",
+                             ["", old_month, new_month, "Change", "Change %"], body), unsafe_allow_html=True)
+        st.caption("Every number is computed in Python from the two bills as printed. Line types that appear on "
+                   "only one bill show PKR 0 on the other.")
 
 
 with tab_compare:
-    st.markdown("### Compare two bills")
+    st.markdown(ui.section_label("Compare two bills"), unsafe_allow_html=True)
     st.caption("Upload two bills, for example last month and this month, to see what changed and why.")
     col_a, col_b = st.columns(2)
     exts = []
@@ -362,10 +332,6 @@ with tab_compare:
                     st.error(str(exc))
             if ready:
                 render_compare(st.session_state[exts[0][1]], st.session_state[exts[1][1]])
-    else:
-        st.markdown(ui.action_card("scale", "Upload two bills",
-                                   "See which charges and taxes went up or down, and by how much"),
-                    unsafe_allow_html=True)
 
 
 # ---------- batch tab ----------
