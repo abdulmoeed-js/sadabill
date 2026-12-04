@@ -1,0 +1,15 @@
+# Placeholder theme. Replace these values with the SadaBill design system tokens
+# (they are mirrored in sadabill/ui_theme.py for custom CSS).
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5F4"
+textColor = "#0F172A"
+font = "sans serif"
+
+[server]
+maxUploadSize = 20
+
+[browser]
+gatherUsageStats = false
