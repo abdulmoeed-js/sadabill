@@ -94,10 +94,10 @@ def read_bill(image):
 
 
 if PUBLIC:
-    tab_decode, tab_compare = st.tabs(["Decode a bill", "Compare two bills"])
+    tab_decode, tab_compare = st.tabs(["Read a bill", "Compare"])
     tab_batch = None
 else:
-    tab_decode, tab_compare, tab_batch = st.tabs(["Decode a bill", "Compare two bills", "Batch (CSV)"])
+    tab_decode, tab_compare, tab_batch = st.tabs(["Read a bill", "Compare", "Batch (CSV)"])
 
 
 # ---------- decode tab ----------
@@ -274,10 +274,9 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
     new_month = nice_date(m_new) if m_new else "Newer bill"
     if old_month == new_month:
         old_month, new_month = f"{old_month} (1)", f"{new_month} (2)"
-    st.markdown(f'<div class="sb-answer" role="status">{escape(summary_sentence(result, pkr))}</div>',
+    st.markdown(f'<div class="sb-answer" role="status">{escape(summary_sentence(result, pkr).replace("PKR ", "PKR\u00a0"))}</div>',
                 unsafe_allow_html=True)
-    if result["swapped"]:
-        st.caption("Shown oldest first, by bill month.")
+    st.markdown(ui.compare_tiles(widgets.compare_tiles(result), old_month, new_month), unsafe_allow_html=True)
     body = []
     groups_done = set()
     for r in rows:
@@ -289,14 +288,17 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
         cls = "sb-tr-sub" if group else ("sb-tr-total" if r["label"] in ("This month's bill",
                                                                         "Payable by due date") else "")
         body.append((cls, [r["label"], _cell(r["kind"], r["old"]), _cell(r["kind"], r["new"]), ch, chp]))
-    st.markdown(ui.table(f"Comparison of the {old_month} and {new_month} bills",
-                         ["", old_month, new_month, "Change", "Change %"], body), unsafe_allow_html=True)
-    st.caption("Every number is computed in Python from the two bills as printed. Line types that appear on "
-               "only one bill show PKR 0 on the other.")
+    with st.expander("Every line compared"):
+        if result["swapped"]:
+            st.caption("Shown oldest first, by bill month.")
+        st.markdown(ui.table(f"Comparison of the {old_month} and {new_month} bills",
+                             ["", old_month, new_month, "Change", "Change %"], body), unsafe_allow_html=True)
+        st.caption("Every number is computed in Python from the two bills as printed. Line types that appear on "
+                   "only one bill show PKR 0 on the other.")
 
 
 with tab_compare:
-    st.markdown("### Compare two bills")
+    st.markdown(ui.section_label("Compare two bills"), unsafe_allow_html=True)
     st.caption("Upload two bills, for example last month and this month, to see what changed and why.")
     col_a, col_b = st.columns(2)
     exts = []
@@ -329,10 +331,6 @@ with tab_compare:
                     st.error(str(exc))
             if ready:
                 render_compare(st.session_state[exts[0][1]], st.session_state[exts[1][1]])
-    else:
-        st.markdown(ui.action_card("scale", "Upload two bills",
-                                   "See which charges and taxes went up or down, and by how much"),
-                    unsafe_allow_html=True)
 
 
 # ---------- batch tab ----------

@@ -126,57 +126,6 @@ def section_label(text: str, aside: str | None = None) -> str:
     return (f'<div class="sb-sechead"><span role="heading" aria-level="3">{escape(text)}</span>{right}</div>')
 
 
-def tag(text: str, icon_name: str | None = None) -> str:
-    ic = icon(icon_name, 16) if icon_name else ""
-    return f'<span class="sb-tag">{ic}{escape(text)}</span>'
-
-
-def hero() -> str:
-    return ('<div class="sb-hero">'
-            f'<div class="sb-hero-mark">{icon("bolt", 40, TOKENS["forest_900"])}</div>'
-            '<div class="sb-hero-name">SadaBill</div>'
-            '<div class="sb-hero-sub">Your electricity bill, explained</div>'
-            f'<div>{tag("K-Electric · LESCO · IESCO", "bolt")}</div>'
-            '</div>')
-
-
-def balance(label: str, amount: str, chips: list[str] | None = None) -> str:
-    """Balance header: muted label, big tabular amount, then a row of tag chips."""
-    chip_html = f'<div class="sb-chiprow">{"".join(chips)}</div>' if chips else ""
-    return (f'<section class="sb-balance" aria-label="{escape(label)}: {escape(amount)}">'
-            f'<div class="sb-balance-label">{escape(label)}</div>'
-            f'<div class="sb-balance-amount" role="heading" aria-level="2">{escape(amount)}</div>{chip_html}</section>')
-
-
-def summary_card(title: str, summary: str, grid: list[tuple[str, str, str]]) -> str:
-    """Surface card with title, muted summary and a 2-column mini grid of (icon, label, value)."""
-    cells = "".join(
-        f'<div class="sb-grid-cell" role="listitem">{icon(ic, 22)}<div><div class="sb-grid-label">{escape(lbl)}</div>'
-        f'<div class="sb-grid-value">{escape(val)}</div></div></div>' for ic, lbl, val in grid)
-    return (f'<section class="sb-card" aria-label="{escape(title)}"><div class="sb-card-title" role="heading" '
-            f'aria-level="3">{escape(title)}</div><div class="sb-card-sub">{escape(summary)}</div>'
-            f'<div class="sb-grid" role="list">{cells}</div></section>')
-
-
-def date_widgets(cards: list[dict]) -> str:
-    """Dashboard row of key-date widgets. Each card: icon, label, date (display text), note, tone.
-
-    tone: "due" (lime highlight), "warn" (amber), or "" (neutral surface).
-    """
-    items = []
-    for c in cards:
-        tone = f" sb-date-{c['tone']}" if c.get("tone") else ""
-        note = f'<div class="sb-date-note">{escape(c["note"])}</div>' if c.get("note") else ""
-        items.append(
-            f'<div class="sb-date{tone}" role="listitem" aria-label="{escape(c["label"])}: {escape(c["date"])}'
-            f'{". " + escape(c["note"]) if c.get("note") else ""}">'
-            f'<div class="sb-date-top">{icon(c["icon"], 20)}<span>{escape(c["label"])}</span></div>'
-            f'<div class="sb-date-value">{escape(c["date"])}</div>{note}</div>')
-    return (f'<section class="sb-dates" aria-label="Key dates"><div class="sb-sechead"><span role="heading" '
-            f'aria-level="3">Key dates</span></div><div class="sb-dates-grid" role="list">{"".join(items)}</div>'
-            '</section>')
-
-
 def hero_compact() -> str:
     """One-line header: mark, name and tagline. Leaves the first screen for the upload."""
     return ('<header class="sb-top">'
@@ -243,6 +192,21 @@ def usage_card(w: dict) -> str:
             '</section>')
 
 
+def compare_tiles(tiles: list[dict], old_label: str, new_label: str) -> str:
+    """Compare view headline: three tiles (bill, units, cost per unit), each old -> new with the change."""
+    items = []
+    for t in tiles:
+        cls = {"up": " sb-cmp-up", "down": " sb-cmp-down"}.get(t["direction"] or "", "")
+        arrow = icon({"up": "arrow_up", "down": "arrow_down"}[t["direction"]], 16) if t["direction"] else ""
+        items.append(
+            f'<div class="sb-wcard sb-ct" role="listitem"><div class="sb-wcard-head"><span role="heading" '
+            f'aria-level="3">{escape(t["title"])}</span></div><div class="sb-ct-new">{escape(t["new"])}</div>'
+            f'<div class="sb-ct-old">{escape(old_label)}: {escape(t["old"])}</div>'
+            f'<span class="sb-cmp{cls}">{arrow}{escape(t["change"])}</span></div>')
+    return (f'<section class="sb-ctgrid" role="list" aria-label="Headline changes, {escape(old_label)} to '
+            f'{escape(new_label)}">{"".join(items)}</section>')
+
+
 def table(caption: str, headers: list[str], body: list[tuple[str, list[str]]]) -> str:
     """Accessible HTML table. body: (row class, cells); first cell is the row header.
 
@@ -266,13 +230,6 @@ def table(caption: str, headers: list[str], body: list[tuple[str, list[str]]]) -
     return (f'<div class="sb-table-wrap" role="region" aria-label="{escape(caption)}" tabindex="0">'
             f'<table class="sb-table"><caption class="sb-sr-only">{escape(caption)}</caption>'
             f'<thead><tr>{head}</tr></thead><tbody>{"".join(rows_html)}</tbody></table></div>')
-
-
-def action_card(icon_name: str, title: str, subtitle: str) -> str:
-    """Dashed action card (empty state / start something)."""
-    return (f'<div class="sb-dash">{ring(icon_name, plus=True)}<div class="sb-row-main">'
-            f'<div class="sb-row-title">{escape(title)}</div><div class="sb-row-sub">{escape(subtitle)}</div>'
-            f'</div><div class="sb-chev">{icon("chevron", 18)}</div></div>')
 
 
 def css() -> str:
@@ -336,19 +293,7 @@ def css() -> str:
   [data-testid="stSidebar"] .sb-row {{ min-height: 60px; }}
 
   /* ---- components ---- */
-  .sb-hero {{ display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
-    padding: 8px 0 24px; }}
-  .sb-hero-mark {{ width: 80px; height: 80px; border-radius: 50%; background: {t['lime_500']};
-    display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }}
-  .sb-hero-name {{ font-family: {t['font_display']}; font-weight: 900; text-transform: uppercase;
-    font-size: 44px; line-height: 1; letter-spacing: -0.02em; color: {t['ink_900']}; }}
-  .sb-hero-sub {{ color: {t['forest_900']}; font-weight: 600; font-size: 17px; margin-bottom: 4px; }}
 
-  .sb-tag {{ display: inline-flex; align-items: center; gap: 6px; background: {t['chip']}; color: {t['ink_600']};
-    border-radius: {t['radius_pill']}; padding: 6px 14px; font-size: 15px; font-weight: 600; white-space: nowrap; }}
-  .sb-tag.sb-ok {{ background: {t['lime_100']}; color: {t['forest_900']}; }}
-  .sb-tag.sb-warn {{ background: {t['warning_100']}; color: {t['warning_700']}; }}
-  .sb-chiprow {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }}
 
   .sb-ring {{ position: relative; flex: none; width: 48px; height: 48px; border-radius: 50%;
     background: {t['white']}; border: 1px solid {t['ring']}; display: flex; align-items: center;
@@ -372,21 +317,8 @@ def css() -> str:
     font-size: 15px; color: {t['ink_600']}; }}
   .sb-sechead-aside {{ color: {t['forest_900']}; font-weight: 600; }}
 
-  .sb-balance {{ padding: 4px 0 8px; }}
-  .sb-balance-label {{ font-size: 15px; color: {t['ink_600']}; }}
-  .sb-balance-amount {{ font-size: 36px; line-height: 42px; font-weight: 700; letter-spacing: -0.015em;
-    color: {t['ink_900']}; }}
 
-  .sb-card {{ background: {t['surface']}; border-radius: {t['radius_card']}; padding: 24px; margin: 8px 0 16px; }}
-  .sb-card-title {{ font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: {t['ink_900']}; }}
-  .sb-card-sub {{ font-size: 16px; color: {t['ink_600']}; margin-top: 2px; }}
-  .sb-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; margin-top: 20px; }}
-  .sb-grid-cell {{ display: flex; align-items: center; gap: 12px; color: {t['ink_900']}; }}
-  .sb-grid-label {{ font-size: 14px; color: {t['ink_600']}; }}
-  .sb-grid-value {{ font-size: 17px; font-weight: 600; }}
 
-  .sb-dash {{ display: flex; align-items: center; gap: 16px; background: {t['canvas']};
-    border: 1.5px dashed {t['ring']}; border-radius: {t['radius_action']}; padding: 20px 24px; margin: 8px 0; }}
 
   .sb-answer {{ background: {t['lime_100']}; color: {t['forest_900']}; border-radius: {t['radius_card']};
     padding: 20px 24px; font-size: 16px; line-height: 24px; margin: 8px 0 12px; white-space: pre-line; }}
@@ -420,19 +352,6 @@ def css() -> str:
   .sb-table td.sb-up {{ color: {t['danger_700']}; }}
   .sb-table td.sb-down {{ color: {t['forest_700']}; }}
   /* ---- key date widgets ---- */
-  .sb-dates-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 8px 0 16px; }}
-  .sb-date {{ background: {t['surface']}; border-radius: {t['radius_action']}; padding: 16px 18px; min-height: 112px;
-    display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; }}
-  .sb-date-top {{ display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;
-    color: {t['ink_600']}; }}
-  .sb-date-value {{ font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em;
-    color: {t['ink_900']}; }}
-  .sb-date-note {{ font-size: 14px; line-height: 20px; color: {t['ink_600']}; }}
-  .sb-date-due {{ background: {t['lime_100']}; border-color: {t['lime_500']}; }}
-  .sb-date-due .sb-date-top, .sb-date-due .sb-date-note {{ color: {t['forest_900']}; }}
-  .sb-date-due .sb-date-value {{ color: {t['forest_900']}; font-size: 28px; }}
-  .sb-date-warn {{ background: {t['warning_100']}; }}
-  .sb-date-warn .sb-date-top, .sb-date-warn .sb-date-note {{ color: {t['warning_700']}; }}
   /* ---- accessibility ---- */
   .sb-sr-only {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
@@ -444,6 +363,15 @@ def css() -> str:
   [data-testid="stFileUploaderDropzone"] {{ border-color: {t['border_strong']}; }}
   a {{ text-underline-offset: 3px; }}
 
+  /* ---- touch targets: 44px minimum on everything tappable (WCAG 2.5.5, Apple HIG) ---- */
+  .stTabs [role="tab"] {{ min-height: 48px; }}
+  [data-testid="stExpander"] summary {{ min-height: 48px; display: flex; align-items: center; }}
+  [data-testid="stTextInputRootElement"] {{ min-height: 48px; }}
+  [data-testid="stTextInputField"] {{ min-height: 46px; }}
+  .sb-why summary {{ min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; }}
+  [data-testid="stToolbar"] button, [data-testid="stFileChipDeleteBtn"] button,
+  [data-testid="stFileChips"] button, [data-testid="stElementToolbar"] button,
+  [data-testid="stSidebarCollapseButton"] button, [data-testid="stCode"] button {{ min-width: 44px; min-height: 44px; }}
   /* ---- simplified results: four widgets ---- */
   .sb-top {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }}
   .sb-top-mark {{ width: 36px; height: 36px; border-radius: 50%; background: {t['lime_500']}; display: inline-flex;
@@ -473,7 +401,7 @@ def css() -> str:
   .sb-seg {{ display: block; height: 100%; }}
   .sb-seg-energy {{ background: {t['forest_900']}; }}
   .sb-seg-other {{ background: {t['lime_700']}; }}
-  .sb-seg-tax {{ background: {t['lime_500']}; }}
+  .sb-seg-tax {{ background: {t['warning_700']}; }}
   .sb-leg {{ display: grid; grid-template-columns: 14px 1fr auto 44px; align-items: center; gap: 10px;
     padding: 6px 0; font-size: 16px; }}
   .sb-key {{ width: 12px; height: 12px; border-radius: 50%; display: inline-block; }}
@@ -489,38 +417,34 @@ def css() -> str:
   .sb-cmp-down {{ background: {t['lime_100']}; color: {t['forest_700']}; }}
   .sb-mini {{ position: relative; display: flex; align-items: flex-end; gap: 4px; height: 96px; margin: 12px 0 4px; }}
   .sb-mb {{ flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }}
-  .sb-mb span {{ display: block; width: 100%; max-width: 22px; border-radius: 6px 6px 2px 2px; background: {t['lime_500']}; }}
+  .sb-mb span {{ display: block; width: 100%; max-width: 22px; border-radius: 6px 6px 2px 2px; background: {t['lime_700']}; }}
   .sb-mb-now span {{ background: {t['forest_900']}; }}
+  .sb-mb-now em {{ color: {t['ink_900']}; font-weight: 700; }}
   .sb-mb em {{ font-style: normal; font-size: 11px; color: {t['ink_600']}; height: 18px; line-height: 18px; }}
   .sb-avg {{ position: absolute; left: 0; right: 0; border-top: 1.5px dashed {t['ink_400']}; }}
   .sb-w3-per {{ font-size: 15px; color: {t['ink_600']}; margin-top: 6px; }}
+  .sb-ctgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }}
+  .sb-ct {{ margin: 0; }}
+  .sb-ct-new {{ font-size: 24px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }}
+  .sb-ct-old {{ font-size: 14px; color: {t['ink_600']}; margin: 2px 0 6px; }}
+  @media (max-width: 640px) {{ .sb-ctgrid {{ grid-template-columns: 1fr; gap: 8px; }}
+    .sb-ct {{ padding: 14px 16px; border-radius: {t['radius_action']}; }}
+    .sb-ct .sb-wcard-head {{ margin-bottom: 2px; font-size: 15px; }}
+    .sb-ct-new {{ font-size: 20px; }} .sb-ct .sb-cmp {{ margin: 0; }} }}
   @media (min-width: 900px) {{ .sb-wgrid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }} }}
   @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition: none !important;
     animation: none !important; }} }}
-  @media (forced-colors: active) {{ .sb-card, .sb-date, .sb-answer, .sb-tag, .sb-dash {{ border: 1px solid CanvasText; }}
+  @media (forced-colors: active) {{ .sb-wcard, .sb-w1, .sb-answer, .sb-cmp, .sb-w1-chip, .sb-w1-due {{ border: 1px solid CanvasText; }}
     button {{ border: 1px solid ButtonText !important; }} }}
   /* ---- mobile first: phones up to 640px ---- */
   @media (max-width: 640px) {{
     .block-container {{ padding: 3.75rem 1rem 3rem; }}
-    .sb-hero-mark {{ width: 64px; height: 64px; }}
-    .sb-hero-name {{ font-size: 34px; }}
-    .sb-balance-amount {{ font-size: 30px; line-height: 36px; }}
-    .sb-dates-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
-    .sb-date {{ padding: 14px; min-height: 104px; }}
-    .sb-date-value {{ font-size: 20px; line-height: 26px; }}
-    .sb-date-due {{ grid-column: 1 / -1; }}
-    .sb-date-due .sb-date-value {{ font-size: 26px; }}
-    .sb-grid {{ grid-template-columns: 1fr; gap: 12px; }}
-    .sb-card {{ padding: 18px; border-radius: {t['radius_action']}; }}
     .sb-row {{ gap: 12px; min-height: 64px; }}
     .sb-row-title, .sb-amt {{ font-size: 16px; }}
     .sb-ring {{ width: 44px; height: 44px; }}
     .stTabs [role="tablist"] {{ width: 100%; }}
     .stTabs [role="tab"] {{ flex: 1; padding: 10px 12px; justify-content: center; }}
     .stTabs [role="tab"] p {{ font-size: 14px; }}
-  }}
-  @media (min-width: 641px) and (max-width: 960px) {{
-    .sb-dates-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
   }}
 </style>
 """
