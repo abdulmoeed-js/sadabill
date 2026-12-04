@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from html import escape
 
+from .a11y import chart_label
+
 TOKENS = {
     # brand
     "lime_500": "#AEE57E",
@@ -230,11 +232,11 @@ def usage_card(w: dict) -> str:
                if w["compare"] else "")
     chart = ""
     if w["bars"]:
-        bars = "".join(f'<div class="sb-mb{" sb-mb-now" if b["current"] else ""}" title="{b["units"]} units">'
+        bars = "".join(f'<div class="sb-mb{" sb-mb-now" if b["current"] else ""}" aria-hidden="true">'
                        f'<span style="height:calc(78px * {b["pct"]} / 100)"></span><em>{escape(b["label"])}</em></div>'
                        for b in w["bars"])
-        chart = (f'<div class="sb-mini" role="img" aria-label="Units for the last {len(w["bars"])} months; this '
-                 f'month is the dark bar"><i class="sb-avg" style="bottom:calc(78px * {w["avg_pct"]} / 100 + 18px)">'
+        chart = (f'<div class="sb-mini" role="img" aria-label="{escape(chart_label(w["bars"]))}">'
+                 f'<i class="sb-avg" style="bottom:calc(78px * {w["avg_pct"]} / 100 + 18px)">'
                  f'</i>{bars}</div>')
     per = f'<div class="sb-w3-per">{escape(w["per_unit"])}</div>' if w["per_unit"] else ""
     return (f'<section class="sb-wcard" aria-label="Your usage: {escape(w["units"])} units">'
@@ -391,7 +393,7 @@ def css() -> str:
   .sb-answer {{ background: {t['lime_100']}; color: {t['forest_900']}; border-radius: {t['radius_card']};
     padding: 20px 24px; font-size: 16px; line-height: 24px; margin: 8px 0 12px; white-space: pre-line; }}
   .sb-q {{ font-weight: 600; font-size: 17px; margin-top: 16px; }}
-  .sb-muted {{ color: {t['ink_600']}; font-size: 13px; }}
+  .sb-muted {{ color: {t['ink_600']}; font-size: 14px; }}
   /* ---- per-line explanations (English + Urdu) ---- */
   .sb-row {{ align-items: flex-start; }}
   .sb-row > .sb-ring, .sb-row > .sb-row-right, .sb-row > .sb-chev {{ margin-top: 6px; }}
@@ -434,6 +436,8 @@ def css() -> str:
   .sb-date-warn {{ background: {t['warning_100']}; }}
   .sb-date-warn .sb-date-top, .sb-date-warn .sb-date-note {{ color: {t['warning_700']}; }}
   /* ---- accessibility ---- */
+  .sb-json {{ background: {t['surface']}; color: {t['ink_900']}; border-radius: 12px; padding: 14px 16px; font-size: 14px;
+    line-height: 20px; max-height: 360px; overflow: auto; white-space: pre; }}
   .sb-sr-only {{ position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }}
   button:focus-visible, [role="tab"]:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
@@ -491,7 +495,7 @@ def css() -> str:
   .sb-mb {{ flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }}
   .sb-mb span {{ display: block; width: 100%; max-width: 22px; border-radius: 6px 6px 2px 2px; background: {t['lime_500']}; }}
   .sb-mb-now span {{ background: {t['forest_900']}; }}
-  .sb-mb em {{ font-style: normal; font-size: 11px; color: {t['ink_600']}; height: 18px; line-height: 18px; }}
+  .sb-mb em {{ font-style: normal; font-size: 13px; color: {t['ink_600']}; height: 18px; line-height: 18px; }}
   .sb-avg {{ position: absolute; left: 0; right: 0; border-top: 1.5px dashed {t['ink_400']}; }}
   .sb-w3-per {{ font-size: 15px; color: {t['ink_600']}; margin-top: 6px; }}
   @media (min-width: 900px) {{ .sb-wgrid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }} }}

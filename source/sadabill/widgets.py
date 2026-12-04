@@ -111,7 +111,7 @@ def usage(l1: dict, history: list[dict]) -> dict:
         months.sort(key=lambda m: m[0])
         months.append((l1.get("bill_month") or "", units, True))
         top = max(m[1] for m in months) or 1
-        out["bars"] = [{"label": _short(m[0]), "units": m[1], "pct": max(4, round(100 * m[1] / top)),
+        out["bars"] = [{"label": _short(m[0]), "name": _long(m[0]), "units": m[1], "pct": max(4, round(100 * m[1] / top)),
                         "current": m[2]} for m in months]
         out["avg_pct"] = round(100 * avg / top)
     elif units is not None:
@@ -124,3 +124,10 @@ def _short(ym: str) -> str:
         return date.fromisoformat(ym + "-01").strftime("%b")[:1] if len(ym) == 7 else ""
     except ValueError:
         return ""
+
+
+def _long(ym: str) -> str:
+    try:
+        return date.fromisoformat(ym + "-01").strftime("%B %Y") if len(ym) == 7 else "Month not shown"
+    except ValueError:
+        return "Month not shown"
