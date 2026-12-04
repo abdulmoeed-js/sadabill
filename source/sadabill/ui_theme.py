@@ -94,9 +94,17 @@ def ring(name: str, *, plus: bool = False, dot: bool = False) -> str:
 
 
 def row(icon_name: str, title: str, subtitle: str | None = None, *, value: str | None = None,
-        value_sub: str | None = None, positive: bool = False, chevron: bool = False, dot: bool = False) -> str:
-    """Settings row / transaction row: icon ring, title + muted subtitle, optional amount or chevron."""
+        value_sub: str | None = None, positive: bool = False, chevron: bool = False, dot: bool = False,
+        explanation: dict[str, str] | None = None) -> str:
+    """Settings row / transaction row: icon ring, title + muted subtitle, optional amount or chevron.
+
+    explanation: {"ur_label", "en", "ur"} adds a per-line "What is this?" toggle in English and Urdu.
+    """
     sub = f'<div class="sb-row-sub">{escape(subtitle)}</div>' if subtitle else ""
+    if explanation:
+        sub += (f'<details class="sb-why"><summary>What is this? <span lang="ur" dir="rtl">یہ کیا ہے؟</span>'
+                f'</summary><p>{escape(explanation["en"])}</p><p class="sb-ur" lang="ur" dir="rtl">'
+                f'<strong>{escape(explanation["ur_label"])}:</strong> {escape(explanation["ur"])}</p></details>')
     right = ""
     if value is not None:
         cls = "sb-amt sb-pos" if positive else "sb-amt"
@@ -181,7 +189,7 @@ def css() -> str:
     t = TOKENS
     block = f"""
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800;900&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
 <style>
   html, body, [class*="css"] {{ font-family: {t['font_family']}; }}
   .block-container {{ max-width: 1120px; padding-top: 2rem; }}
@@ -290,6 +298,17 @@ def css() -> str:
     padding: 20px 24px; font-size: 16px; line-height: 24px; margin: 8px 0 12px; white-space: pre-line; }}
   .sb-q {{ font-weight: 600; font-size: 17px; margin-top: 16px; }}
   .sb-muted {{ color: {t['ink_600']}; font-size: 13px; }}
+  /* ---- per-line explanations (English + Urdu) ---- */
+  .sb-row {{ align-items: flex-start; }}
+  .sb-row > .sb-ring, .sb-row > .sb-row-right, .sb-row > .sb-chev {{ margin-top: 6px; }}
+  .sb-row-main {{ padding-top: 8px; }}
+  .sb-why {{ margin-top: 4px; }}
+  .sb-why summary {{ cursor: pointer; font-size: 14px; font-weight: 600; color: {t['forest_900']};
+    text-decoration: underline; text-underline-offset: 3px; width: fit-content; min-height: 24px; }}
+  .sb-why summary span {{ font-family: 'Noto Nastaliq Urdu', serif; font-weight: 400; margin-left: 6px; }}
+  .sb-why p {{ margin: 6px 0 0; font-size: 15px; line-height: 22px; color: {t['ink_600']}; }}
+  .sb-why .sb-ur {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 16px; line-height: 2.1; color: {t['ink_900']};
+    text-align: right; }}
   /* ---- key date widgets ---- */
   .sb-dates-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 8px 0 16px; }}
   .sb-date {{ background: {t['surface']}; border-radius: {t['radius_action']}; padding: 16px 18px; min-height: 112px;

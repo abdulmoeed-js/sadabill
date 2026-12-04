@@ -17,6 +17,7 @@ from sadabill.answer import answer_question
 from sadabill.batch import run_batch
 from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
+from sadabill.explain import explain
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
 from sadabill.llm import ModelError
@@ -91,7 +92,8 @@ def _line_rows(lines: list[dict], labels: dict, icons: dict, default_icon: str) 
         amount = line["amount"]
         credit = amount is not None and amount < 0
         items.append(ui.row(icons.get(line["type"], default_icon), labels.get(line["type"], line["type"]),
-                            "Credit" if credit else None, value=pkr(amount), positive=credit))
+                            "Credit" if credit else None, value=pkr(amount), positive=credit,
+                            explanation=explain(line["type"], amount)))
     return ui.rows(items)
 
 
