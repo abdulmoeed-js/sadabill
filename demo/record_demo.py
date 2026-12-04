@@ -15,6 +15,7 @@ Options:
     --url http://localhost:8501   app address
     --bill data/train/bills/KESC_0008.png   bill to upload (any training bill)
     --out demo/sadabill-demo.webm            where the video goes
+    --bill2 data/train/bills/KESC_0004.png  also show the compare tab with this second bill
     --batch                                  also run the batch tab (needs data/test/bills and data/test/csv;
                                              with a warm cache this takes seconds, cold it can take minutes)
     --mobile                                 record at phone size (390 x 844) instead of 1280 x 800
@@ -68,7 +69,7 @@ def scroll_to(page: Page, selector: str, hold: float = 3.0) -> None:
     time.sleep(hold)
 
 
-def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool) -> None:
+def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path | None = None) -> None:
     size = {"width": 390, "height": 844} if mobile else {"width": 1280, "height": 800}
     tmp = Path(tempfile.mkdtemp())
     with sync_playwright() as pw:
@@ -95,8 +96,10 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool) -> None:
         caption(page, "Key dates: when to pay and when the late fee starts", 4)
         scroll_to(page, ".sb-card", 0.5)
         caption(page, "The bill in one card: charges, taxes, arrears, late amount", 3.5)
-        scroll_to(page, ".sb-rows", 0.5)
-        caption(page, "Every charge and tax, line by line (credits in green)", 4)
+        scroll_to(page, ".sb-rows:has(.sb-why)", 0.5)
+        caption(page, "Every charge and tax, line by line (credits in green)", 3)
+        page.locator(".sb-why summary").first.click()
+        caption(page, "Tap any line for a plain explanation in English and Urdu", 4)
         if page.locator("[data-testid='stVegaLiteChart'], [data-testid='stArrowVegaLiteChart']").count():
             scroll_to(page, "[data-testid='stVegaLiteChart'], [data-testid='stArrowVegaLiteChart']", 0.5)
             caption(page, "12-month usage history, as printed on the bill", 3.5)
@@ -114,6 +117,22 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool) -> None:
         if expander.count():
             expander.first.click()
             caption(page, "Every number shows how it was calculated", 4)
+
+        if bill2:
+            page.get_by_role("tab", name="Compare two bills").click()
+            time.sleep(1)
+            caption(page, "Compare two bills to see what changed and why", 1)
+            inputs = page.locator("input[type=file]")
+            inputs.nth(1).set_input_files(str(bill))
+            time.sleep(2)
+            inputs.nth(2).set_input_files(str(bill2))
+            time.sleep(2)
+            page.get_by_role("button", name="Read both bills").click()
+            page.locator(".sb-table").wait_for(timeout=240_000)
+            scroll_to(page, ".sb-answer[role=status]", 0.5)
+            caption(page, "What changed, and the line that drove it, all computed in Python", 5)
+            scroll_to(page, ".sb-table", 0.5)
+            caption(page, "Every charge and tax side by side", 4)
 
         page.get_by_role("tab", name="Generate results (batch)").click()
         time.sleep(1)
@@ -138,13 +157,14 @@ def main() -> int:
     ap.add_argument("--url", default="http://localhost:8501")
     ap.add_argument("--bill", type=Path, default=REPO / "data" / "train" / "bills" / "KESC_0008.png")
     ap.add_argument("--out", type=Path, default=REPO / "demo" / "sadabill-demo.webm")
+    ap.add_argument("--bill2", type=Path, default=None, help="second bill for the compare step (optional)")
     ap.add_argument("--batch", action="store_true")
     ap.add_argument("--mobile", action="store_true")
     args = ap.parse_args()
     if not args.bill.exists():
         print(f"Bill not found: {args.bill}. Pass --bill with a path to a training bill image.", file=sys.stderr)
         return 1
-    run(args.url, args.bill, args.out, args.batch, args.mobile)
+    run(args.url, args.bill, args.out, args.batch, args.mobile, args.bill2)
     return 0
 
 
