@@ -226,9 +226,9 @@
   .st-key-sb_upcard::before, .st-key-sb_upcard::after { content: ""; position: absolute; z-index: -1; border-radius: 50%;
     pointer-events: none; }
   .st-key-sb_upcard::before { width: 200px; height: 200px; right: -60px; top: -80px; background: rgba(174,229,126,.22);
-    animation: sb-blob 6s ease-in-out infinite alternate; }
+    animation: sb-blob 6s ease-in-out 2 alternate; }
   .st-key-sb_upcard::after { width: 120px; height: 120px; left: -40px; bottom: -60px; background: rgba(174,229,126,.14);
-    animation: sb-blob 7s 1s ease-in-out infinite alternate-reverse; }
+    animation: sb-blob 7s 1s ease-in-out 2 alternate-reverse; }
   .st-key-sb_upload [data-testid="stFileUploaderDropzone"] { background: rgba(255,255,255,.06);
     border: 1.5px dashed rgba(174,229,126,.75); padding: 14px; display: block; }
   .st-key-sb_upload [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
