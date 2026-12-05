@@ -24,15 +24,37 @@ STARTER_QUESTIONS = [
 
 
 def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | None = None) -> dict:
+    """Widget 1. Leads with what the bill prints as payable; when a credit wipes that to zero, leads with
+    this month's charges instead and says plainly that nothing is owed, so the hero never shows a bare PKR 0
+    for a bill that had real charges. Old bills (due date passed) say "was due", not "pay by"."""
     today = today or date.today()
     within, after = l1.get("payable_within_due_date"), l1.get("payable_after_due_date")
+    current, arrears = l1.get("current_bill"), l1.get("arrears")
     due_text = nice_date(l1.get("due_date")) if l1.get("due_date") else None
-    countdown, tone = None, "ok"
     try:
         due = date.fromisoformat(l1["due_date"]) if l1.get("due_date") and len(l1["due_date"]) == 10 else None
     except ValueError:
         due = None
-    if due:
+
+    covered = (within is not None and within <= 0.005 and current is not None and current > 0
+               and arrears is not None and arrears < 0)
+    label, amount, carry, status = "Amount due", pkr(within), None, None
+    if covered:
+        label, amount = "This month's bill", pkr(current)
+        status = "Nothing to pay"
+        carry = f"Your credit of {pkr(-arrears)} from earlier bills covers it"
+        left = round(-(current + arrears), 2)
+        if left > 0.005:
+            carry += f", leaving {pkr(left)} credit"
+    elif arrears and arrears < 0:
+        carry = f"Includes a credit of {pkr(-arrears)} from earlier bills"
+    elif arrears and arrears > 0:
+        carry = f"Includes {pkr(arrears)} unpaid from earlier bills"
+
+    countdown, tone, due_prefix = None, "ok", "Pay by"
+    if covered:
+        due_prefix, tone = "Due date", "covered"
+    elif due:
         days = (due - today).days
         if days > 1:
             countdown = f"{days} days left"
@@ -40,18 +62,11 @@ def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | 
         elif days in (0, 1):
             countdown, tone = ("Due today" if days == 0 else "Due tomorrow"), "soon"
         else:
-            countdown, tone = "Due date has passed", "past"
+            due_prefix, countdown, tone = "Was due", "past bill", "past"
 
     late = None
-    if within is not None and after is not None and after > within:
+    if not covered and within is not None and after is not None and after > within:
         late = f"After the due date: {pkr(after)} (+{pkr(after - within)})"
-
-    arrears = l1.get("arrears")
-    carry = None
-    if arrears and arrears < 0:
-        carry = f"Includes a credit of {pkr(-arrears)} from earlier bills"
-    elif arrears and arrears > 0:
-        carry = f"Includes {pkr(arrears)} unpaid from earlier bills"
 
     if flagged:
         trust = {"text": f"{len(flagged)} number{'s' if len(flagged) != 1 else ''} to check", "ok": False}
@@ -64,8 +79,9 @@ def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | 
     context = " · ".join(str(v) for v in (l1.get("provider"), month) if v)
     nb = (lambda t: t.replace("PKR ", "PKR\u00a0") if t else t)
     late, carry = nb(late), nb(carry)
-    return {"amount": pkr(within), "due": due_text, "countdown": countdown, "tone": tone, "late": late,
-            "carry": carry, "trust": trust, "context": context}
+    return {"label": label, "amount": amount, "status": status, "due_prefix": due_prefix, "due": due_text,
+            "countdown": countdown, "tone": tone, "late": late, "carry": carry, "trust": trust,
+            "context": context}
 
 
 def money_split(l1: dict) -> dict:

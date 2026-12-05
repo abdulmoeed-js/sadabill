@@ -241,8 +241,9 @@ with tab_decode:
                 holder = (st.expander("Show the bill photo") if st.session_state.get(f"ext_{key}")
                           else st.container())
                 with holder:
-                    st.image(image.pil, caption="Your bill", width="stretch",
-                             alt="Photo of the uploaded electricity bill. Its details are listed below as text.")
+                    st.markdown(ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded "
+                                              "electricity bill. Its details are listed below as text."),
+                                unsafe_allow_html=True)
                 if image.looks_blurry:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
@@ -335,7 +336,8 @@ with tab_compare:
                     img = None
                 if img:
                     with st.expander(f"Show the {label.lower()} photo"):
-                        st.image(img.pil, width="stretch", alt=f"Photo of the {label.lower()}.")
+                        st.markdown(ui.bill_photo(img.pil, alt=f"Photo of the {label.lower()}."),
+                                    unsafe_allow_html=True)
                     exts.append((img, f"ext_{img.sha256[:16]}"))
     if len(exts) == 2:
         if exts[0][1] == exts[1][1]:
