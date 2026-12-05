@@ -49,7 +49,7 @@ def main() -> int:
         page.get_by_text("Upload a bill photo or scan").wait_for(timeout=60_000)
         problems += audit(page, axe_js, "start")
         page.locator("input[type=file]").first.set_input_files(args.bill)
-        page.get_by_role("button", name="Read this bill").click()
+        page.get_by_role("button", name="Explain Bill").click()
         page.get_by_text("Amount due").first.wait_for(timeout=60_000)
         page.wait_for_timeout(1500)
         page.get_by_text("Full bill details").click()

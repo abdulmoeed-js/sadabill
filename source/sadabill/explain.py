@@ -82,6 +82,34 @@ EXPLANATIONS: dict[str, tuple[str, str, str]] = {
     ),
 }
 
+# One-line versions for the tap-to-explain rows: (English, Urdu). Same facts as above, fewer words.
+SHORT: dict[str, tuple[str, str]] = {
+    "energy": ("The units you used, at your tariff's rates.", "استعمال شدہ یونٹس کی قیمت، آپ کے ٹیرف کے مطابق۔"),
+    "fixed": ("Monthly charge for your connection, however little you use.", "کنکشن کا ماہانہ مقررہ چارج۔"),
+    "fpa": ("Fuel cost change from an earlier month. Can go up or down.",
+            "پچھلے مہینے کی ایندھن لاگت کا فرق۔ کم یا زیادہ ہو سکتا ہے۔"),
+    "quarterly_adjustment": ("NEPRA's quarterly cost correction. Can go up or down.",
+                             "نیپرا کی سہ ماہی ایڈجسٹمنٹ۔ کم یا زیادہ ہو سکتی ہے۔"),
+    "surcharge": ("Extra per-unit charge set by the government.", "حکومت کا فی یونٹ اضافی چارج۔"),
+    "meter_rent": ("Monthly rent for the meter.", "میٹر کا ماہانہ کرایہ۔"),
+    "subsidy": ("Relief that lowers your bill.", "رعایت جو بل کم کرتی ہے۔"),
+    "other": ("Another charge. Its name is on the paper bill.", "کوئی اور چارج۔ نام کاغذی بل پر دیکھیں۔"),
+    "gst": ("Sales tax on your electricity charges.", "بجلی کے چارجز پر سیلز ٹیکس۔"),
+    "electricity_duty": ("Provincial duty, a share of your energy cost.", "بجلی پر صوبائی ڈیوٹی۔"),
+    "income_tax": ("Advance income tax. Depends on your filer status.", "ایڈوانس انکم ٹیکس۔ فائلر ہونے پر منحصر۔"),
+    "municipal_tax": ("Local government tax.", "مقامی حکومت کا ٹیکس۔"),
+    "other_tax": ("Another tax. Its name is on the paper bill.", "کوئی اور ٹیکس۔ نام کاغذی بل پر دیکھیں۔"),
+}
+
+
+def explain_short(line_type: str, amount: float | None = None) -> dict[str, str]:
+    """One-line English and Urdu explanation; credits say so in two words."""
+    en, ur = SHORT.get(line_type, SHORT["other_tax" if line_type.endswith("tax") else "other"])
+    if amount is not None and amount < 0:
+        en, ur = f"Credit: lowers your bill. {en}", f"کٹوتی: بل کم کرتی ہے۔ {ur}"
+    return {"en": en, "ur": ur, "ur_label": EXPLANATIONS.get(line_type, EXPLANATIONS["other"])[0]}
+
+
 CREDIT_EN = "This month it is a credit, so it lowers your bill."
 CREDIT_UR = "اس ماہ یہ کٹوتی ہے، اس لیے آپ کا بل کم ہوتا ہے۔"
 

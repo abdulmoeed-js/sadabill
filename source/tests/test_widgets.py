@@ -121,3 +121,33 @@ def test_reading_card_is_announced_and_motion_respects_reduced_motion():
     assert 'role="status"' in html and "about 20 to 60 seconds" in html
     css = ui_theme.css()
     assert css.index("@keyframes sb-rise") < css.index("prefers-reduced-motion: reduce")
+
+
+def test_bridge_adds_up_to_the_bill_and_closes_gaps():
+    b = widgets.bridge(GOLDEN)
+    assert [s["kind"] for s in b["steps"]] == ["energy", "other", "tax", "credit"]
+    assert abs(sum(s["value"] for s in b["steps"]) - b["total"]) < 0.01
+    assert b["steps"][-1]["text"] == "−1,443"
+    odd = widgets.bridge({**GOLDEN, "current_bill": GOLDEN["current_bill"] + 500})
+    assert odd["steps"][-1]["kind"] == "adjust" and abs(odd["steps"][-1]["value"] - 500) < 0.01
+
+
+def test_gauge_and_late_bar():
+    g = widgets.gauge({"ratio": 1.52, "compare": "52% above your average of 595 units", "direction": "up"})
+    assert g["pct"] == 152 and g["short"] == "52% above your normal"
+    assert widgets.gauge({"ratio": None}) is None and widgets.gauge({"ratio": 9})["pct"] == 200
+    assert widgets.late_bar(GOLDEN) is None  # nothing to pay
+    late = widgets.late_bar(L1)
+    assert late["extra"] == "PKR 2,280" and 90 < late["pct"] < 100
+
+
+def test_short_explanations_and_rows():
+    from sadabill.explain import SHORT, explain_short
+    assert all(len(en.split()) <= 12 for en, _ in SHORT.values())
+    assert explain_short("fpa", -5)["en"].startswith("Credit:")
+    html = ui_theme.meter_rows([{"icon": "bolt", "label": "Energy", "amount": 100, "amount_text": "PKR 100",
+                                 "en": "Short line.", "ur": "مختصر"}], 100)
+    assert '<details class="sb-mr">' in html and 'lang="ur" dir="rtl"' in html and "Short line." in html
+    assert 'class="sb-lang"' in ui_theme.lang_toggle()
+    card = ui_theme.bridge_card(widgets.bridge(GOLDEN))
+    assert 'role="img"' in card and "making this month&#x27;s bill PKR 45,570" in card

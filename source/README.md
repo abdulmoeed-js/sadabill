@@ -37,7 +37,7 @@ cd source
 streamlit run app.py
 ```
 
-Open http://localhost:8501. Upload a bill (or pick a training bill), press **Read this bill**, then ask questions. The **Batch (CSV)** tab produces both CSV files.
+Open http://localhost:8501. Upload a bill (or pick a training bill), press **Explain Bill**, then ask questions. The **Batch (CSV)** tab produces both CSV files.
 
 ## Generate the CSV files (batch)
 

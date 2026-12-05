@@ -20,7 +20,7 @@ from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
 from sadabill.compare import compare_bills, summary_sentence
 from sadabill import a11y, deploy
-from sadabill.explain import explain
+from sadabill.explain import explain_short
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
 from sadabill.llm import ModelError
@@ -121,15 +121,14 @@ CHARGE_ICONS = {"energy": "bolt", "fixed": "calendar", "fpa": "scale", "quarterl
                 "surcharge": "percent", "meter_rent": "gauge", "subsidy": "sparkle"}
 
 
-def _line_rows(lines: list[dict], labels: dict, icons: dict, default_icon: str) -> str:
-    items = []
+def _meter_lines(lines: list[dict], labels: dict, icons: dict, default_icon: str) -> list[dict]:
+    out = []
     for line in lines:
         amount = line["amount"]
-        credit = amount is not None and amount < 0
-        items.append(ui.row(icons.get(line["type"], default_icon), labels.get(line["type"], line["type"]),
-                            "Credit" if credit else None, value=pkr(amount), positive=credit,
-                            explanation=explain(line["type"], amount)))
-    return ui.rows(items)
+        short = explain_short(line["type"], amount)
+        out.append({"icon": icons.get(line["type"], default_icon), "label": labels.get(line["type"], line["type"]),
+                    "amount": amount, "amount_text": pkr(amount), "en": short["en"], "ur": short["ur"]})
+    return out
 
 
 def render_details(ext: Extraction, key: str | None = None) -> None:
@@ -143,22 +142,23 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
         st.markdown(a11y.announce_html("Bill read. " + summary + " Details follow."), unsafe_allow_html=True)
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
-    st.markdown(ui.amount_card(amount), unsafe_allow_html=True)
+    st.markdown(ui.amount_card(amount, show_late=widgets.late_bar(l1) is None), unsafe_allow_html=True)
     components.html(a11y.read_aloud_html(summary, label="Read the summary aloud"), height=52)
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
     split = widgets.money_split(l1)
-    left, right = st.columns(2, gap="small")
+    left, right = st.columns([3, 2], gap="small")
     with left:
-        st.markdown(ui.split_card(split), unsafe_allow_html=True)
+        st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
         parts = widgets.part_questions(split) if key else []
         if parts:
             by_label = {p["label"]: p["question"] for p in parts}
-            st.pills("Tap a part to ask about it", list(by_label), key=f"sb_parts_{key}",
+            st.pills("Ask about a part", list(by_label), key=f"sb_parts_{key}",
                      on_change=_ask_about_part, args=(key, by_label))
     with right:
-        st.markdown(ui.usage_card(usage), unsafe_allow_html=True)
+        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)) + ui.late_card(widgets.late_bar(l1)),
+                    unsafe_allow_html=True)
 
 
 def _ask_about_part(key: str, by_label: dict) -> None:
@@ -173,22 +173,30 @@ def _ask_about_part(key: str, by_label: dict) -> None:
 def render_full_details(ext: Extraction) -> None:
     """Every line, reading and date on the bill. Folded by default so the first view stays short."""
     l1 = ext.level1
+    usage_w = widgets.usage(l1, ext.history)
     with st.expander("Full bill details: every charge, tax, reading and date"):
         month = nice_date(l1["bill_month"]) if l1["bill_month"] else None
         summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], month) if v) or "Your bill"
         if l1["sanctioned_load_kw"] is not None:
             summary += f" · {l1['sanctioned_load_kw']} kW load"
         st.caption(summary)
-        st.markdown(ui.section_label("Charges", f"Total {pkr(l1['total_charges'])}"), unsafe_allow_html=True)
-        if l1["charges"]:
-            st.markdown(_line_rows(l1["charges"], CHARGE_LABELS, CHARGE_ICONS, "receipt"), unsafe_allow_html=True)
+        st.markdown(ui.lang_toggle(), unsafe_allow_html=True)
+        charges = _meter_lines(l1["charges"], CHARGE_LABELS, CHARGE_ICONS, "receipt")
+        taxes = _meter_lines(l1["taxes"], TAX_LABELS, {}, "percent")
+        biggest = max([abs(x["amount"] or 0) for x in charges + taxes] or [0])
+        st.markdown(ui.section_label("Charges", f"Total {pkr(l1['total_charges'])}") + "<p class='sb-muted'>Tap a "
+                    "line to see what it is.</p>", unsafe_allow_html=True)
+        if charges:
+            st.markdown(ui.meter_rows(charges, biggest), unsafe_allow_html=True)
         else:
             st.caption("No separate charge lines were printed or readable.")
         st.markdown(ui.section_label("Taxes and duties", f"Total {pkr(l1['total_taxes'])}"), unsafe_allow_html=True)
-        if l1["taxes"]:
-            st.markdown(_line_rows(l1["taxes"], TAX_LABELS, {}, "percent"), unsafe_allow_html=True)
+        if taxes:
+            st.markdown(ui.meter_rows(taxes, biggest, kind="tax"), unsafe_allow_html=True)
         else:
             st.caption("No separate tax lines were printed or readable.")
+        if usage_w and usage_w["bars"]:
+            st.markdown(ui.section_label("Last 12 months") + ui.usage_card(usage_w), unsafe_allow_html=True)
         st.markdown(ui.section_label("Totals"), unsafe_allow_html=True)
         st.markdown(ui.rows([
             ui.row("receipt", "This month's bill", value=pkr(l1["current_bill"])),
@@ -203,19 +211,23 @@ def render_full_details(ext: Extraction) -> None:
             ui.row("gauge", "Meter read on", value=nice_date(l1.get("reading_date"))),
             ui.row("calendar", "Bill issued on", value=nice_date(l1.get("issue_date"))),
         ]), unsafe_allow_html=True)
-        st.markdown(ui.section_label("Level 1 JSON"), unsafe_allow_html=True)
-        # Own <pre> rather than st.code: a scrollable region must be reachable by keyboard (WCAG 2.1.1).
-        st.markdown(f'<pre class="sb-json" tabindex="0" role="region" aria-label="Level 1 JSON">'
-                    f'{escape(json.dumps(l1, indent=2, ensure_ascii=False))}</pre>', unsafe_allow_html=True)
         if ext.notes:
             st.caption(f"Reader's notes: {ext.notes}")
 
 
+def _ask_chip(key: str) -> None:
+    """A tapped quick-question chip asks its full question straight away."""
+    picked = st.session_state.get(f"sb_chips_{key}")
+    if picked:
+        st.session_state[f"question_{key}"] = widgets.STARTER_CHIPS[picked]
+        st.session_state[f"auto_ask_{key}"] = True
+        st.session_state[f"sb_chips_{key}"] = None
+
+
 def render_qa(ext: Extraction, key: str) -> None:
     st.markdown(ui.section_label("Ask about this bill"), unsafe_allow_html=True)
-    for i, q in enumerate(widgets.STARTER_QUESTIONS):
-        if st.button(q, key=f"sugg_{key}_{i}", width="stretch"):
-            st.session_state[f"question_{key}"] = q
+    st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}", label_visibility="collapsed",
+             on_change=_ask_chip, args=(key,))
     question = st.text_input("Your question", key=f"question_{key}",
                              placeholder="Or type your own question", label_visibility="collapsed")
     asked = st.button("Ask", type="primary", key=f"ask_{key}")
@@ -269,7 +281,7 @@ with tab_decode:
                 if image.looks_blurry:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
-                if st.button("Read this bill", type="primary", width="stretch"):
+                if st.button("Explain Bill", key="sb_explain", type="primary", icon=":material/bolt:", width="stretch"):
                     waiting = st.empty()
                     waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
                     try:

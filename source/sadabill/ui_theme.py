@@ -238,7 +238,7 @@ def reading_card(title: str = "Reading your bill", estimate: str = "about 20 to 
             f'<div class="sb-skel" aria-hidden="true">{sk}</div></section>')
 
 
-def amount_card(w: dict) -> str:
+def amount_card(w: dict, show_late: bool = True) -> str:
     """Widget 1: amount due, due date with countdown, late price, carry-over, and the maths-check chip."""
     tone = {"soon": " sb-w1-soon", "past": " sb-w1-past", "covered": " sb-w1-past"}.get(w["tone"], "")
     prefix = w.get("due_prefix", "Pay by")
@@ -248,7 +248,8 @@ def amount_card(w: dict) -> str:
     label = w.get("label", "Amount due")
     status = (f'<span class="sb-w1-chip sb-w1-status">{icon("check", 16)}{escape(w["status"])}</span>'
               if w.get("status") else "")
-    lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>' for x in (w["late"], w["carry"]) if x)
+    lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>'
+                    for x in ((w["late"] if show_late else None), w["carry"]) if x)
     chip = _checks(w["trust"]) if w["trust"] else ""
     ctx = f'<span class="sb-w1-ctx">{escape(w["context"])}</span>' if w["context"] else ""
     aria = f'{label}: {w["amount"]}' + (f'. {w["status"]}' if w.get("status") else "")
@@ -257,6 +258,139 @@ def amount_card(w: dict) -> str:
             f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}</span>{ctx}</div>'
             f'<div class="sb-w1-amount" role="heading" aria-level="2">{_count_up(w["amount"])}</div>'
             f'{status}{due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
+
+
+BRIDGE_FILL = {"energy": TOKENS["forest_900"], "other": TOKENS["lime_700"], "tax": TOKENS["warning_700"],
+               "credit": TOKENS["lime_500"], "adjust": TOKENS["ink_400"]}
+
+
+def _bridge_svg(w: dict, width: int, height: int, font: int, cls: str) -> str:
+    steps = w["steps"]
+    n = len(steps) + 1
+    pad, gap = 6, (16 if width > 400 else 8)
+    bw = (width - 2 * pad - gap * (n - 1)) / n
+    base = height - 34
+    running, peak = 0.0, 0.0
+    for s in steps:
+        running += s["value"]
+        peak = max(peak, running)
+    peak = max(peak, w["total"], 1)
+    sc = (base - 30) / peak
+    y = lambda v: base - max(v, 0) * sc  # noqa: E731
+    out, x, run = [], pad, 0.0
+    for i, s in enumerate(steps):
+        a, b = run, run + s["value"]
+        top, bot = max(a, b), min(a, b)
+        h = max(3.0, (top - bot) * sc)
+        fill = BRIDGE_FILL.get(s["kind"], TOKENS["ink_400"])
+        stroke = f' stroke="{TOKENS["forest_900"]}" stroke-width="1.5"' if s["kind"] == "credit" else ""
+        origin = "top" if s["value"] < 0 else "bottom"
+        out.append(f'<rect class="sb-bb" style="--i:{i};transform-origin:center {origin}" x="{x:.1f}" y="{y(top):.1f}" '
+                   f'width="{bw:.1f}" height="{h:.1f}" rx="5" fill="{fill}"{stroke}/>')
+        out.append(f'<text x="{x + bw / 2:.1f}" y="{y(top) - 7:.1f}" text-anchor="middle" font-size="{font}" '
+                   f'font-weight="700" fill="{TOKENS["ink_900"]}">{escape(s["text"])}</text>')
+        out.append(f'<text x="{x + bw / 2:.1f}" y="{base + font + 7:.1f}" text-anchor="middle" font-size="{font - 1}" '
+                   f'fill="{TOKENS["ink_600"]}">{escape(s["label"])}</text>')
+        run = b
+        nx = x + bw + gap
+        out.append(f'<line x1="{x + bw:.1f}" x2="{nx:.1f}" y1="{y(run):.1f}" y2="{y(run):.1f}" '
+                   f'stroke="{TOKENS["border_strong"]}" stroke-dasharray="3 3"/>')
+        x = nx
+    out.append(f'<rect class="sb-bb" style="--i:{len(steps)}" x="{x:.1f}" y="{y(w["total"]):.1f}" width="{bw:.1f}" '
+               f'height="{max(3.0, w["total"] * sc):.1f}" rx="5" fill="{TOKENS["lime_500"]}" '
+               f'stroke="{TOKENS["forest_900"]}" stroke-width="2"/>')
+    out.append(f'<text x="{x + bw / 2:.1f}" y="{y(w["total"]) - 7:.1f}" text-anchor="middle" font-size="{font + 1}" '
+               f'font-weight="800" fill="{TOKENS["forest_900"]}">{escape(w["total_text"])}</text>')
+    out.append(f'<text x="{x + bw / 2:.1f}" y="{base + font + 7:.1f}" text-anchor="middle" font-size="{font - 1}" '
+               f'font-weight="700" fill="{TOKENS["ink_900"]}">{escape("This month" if width < 400 else w["total_label"])}</text>')
+    out.append(f'<line x1="0" x2="{width}" y1="{base}" y2="{base}" stroke="{TOKENS["ring"]}"/>')
+    return (f'<svg class="{cls}" viewBox="0 0 {width} {height}" width="100%" aria-hidden="true" '
+            f'focusable="false">{"".join(out)}</svg>')
+
+
+def bridge_card(w: dict) -> str:
+    """How the bill adds up: one bridge chart. Two drawings (wide and narrow) so labels stay readable."""
+    if not w["steps"]:
+        return ""
+    words = ", ".join(f'{s["label"]} {s["text"]}' for s in w["steps"])
+    alt = f'How your bill adds up: {words}, making {w["total_label"].lower()} PKR {w["total_text"]}.'
+    return (f'<section class="sb-wcard sb-wc-split" aria-label="How your bill adds up">'
+            f'<div class="sb-wcard-head"><span role="heading" aria-level="3">How your bill adds up</span>'
+            f'<span class="sb-wcard-aside">PKR</span></div>'
+            f'<div role="img" aria-label="{escape(alt)}">'
+            f'{_bridge_svg(w, 560, 250, 13, "sb-br-wide")}{_bridge_svg(w, 340, 240, 11, "sb-br-narrow")}</div>'
+            '</section>')
+
+
+def gauge_card(usage_w: dict, g: dict | None) -> str:
+    """Units this month and a speedometer against the home's own average (needle at 100% = your normal)."""
+    import math
+    cmp_cls = {"up": " sb-cmp-up", "down": " sb-cmp-down"}.get(usage_w.get("direction") or "", "")
+    arrow = {"up": "arrow_up", "down": "arrow_down"}.get(usage_w.get("direction") or "", "")
+    text = (g or {}).get("short") or usage_w.get("compare")
+    pill = f'<span class="sb-cmp{cmp_cls}">{icon(arrow, 16) if arrow else ""}{escape(text)}</span>' if text else ""
+    dial = ""
+    if g:
+        r, cx, cy = 100, 130, 122
+        pt = lambda p: (cx + r * math.cos(math.pi * (1 - p / 200)), cy - r * math.sin(math.pi * (1 - p / 200)))  # noqa: E731
+        (x1, y1), (xm, ym), (x2, y2) = pt(0), pt(100), pt(200)
+        angle = g["pct"] / 200 * 180
+        dial = (f'<div class="sb-gauge" role="img" aria-label="{escape(g["label"] or "Usage against your normal")}">'
+                f'<svg viewBox="0 -4 260 158" width="100%" aria-hidden="true" focusable="false">'
+                f'<path d="M{x1:.0f} {y1:.0f} A{r} {r} 0 0 1 {xm:.0f} {ym:.0f}" stroke="{TOKENS["lime_500"]}" '
+                f'stroke-width="18" fill="none"/>'
+                f'<path d="M{xm:.0f} {ym:.0f} A{r} {r} 0 0 1 {x2:.0f} {y2:.0f}" stroke="#F2C6C2" stroke-width="18" fill="none"/>'
+                f'<line x1="{xm:.0f}" y1="{ym - 12:.0f}" x2="{xm:.0f}" y2="{ym + 11:.0f}" stroke="{TOKENS["ink_600"]}" stroke-width="2"/>'
+                f'<text x="{xm:.0f}" y="{ym + 26:.0f}" text-anchor="middle" font-size="11" fill="{TOKENS["ink_600"]}">your normal</text>'
+                f'<g class="sb-needle" style="--a:{angle:.1f}deg;transform-origin:{cx}px {cy}px">'
+                f'<line x1="{cx}" y1="{cy}" x2="{cx - r + 14}" y2="{cy}" stroke="{TOKENS["ink_900"]}" stroke-width="4" '
+                f'stroke-linecap="round"/></g><circle cx="{cx}" cy="{cy}" r="8" fill="{TOKENS["ink_900"]}"/>'
+                f'<text x="22" y="150" font-size="11" fill="{TOKENS["ink_600"]}">Less</text>'
+                f'<text x="238" y="150" text-anchor="end" font-size="11" fill="{TOKENS["ink_600"]}">More</text></svg></div>')
+    return (f'<section class="sb-wcard sb-wc-gauge" aria-label="Your usage: {escape(usage_w["units"])} units">'
+            f'<div class="sb-wcard-head"><span role="heading" aria-level="3">{escape(usage_w["units"])} units</span>'
+            f'</div>{pill}{dial}</section>')
+
+
+def late_card(w: dict | None) -> str:
+    """One bar: what you pay on time, and the extra slice for paying late."""
+    if not w:
+        return ""
+    return (f'<section class="sb-wcard sb-wc-late" aria-label="Late fee: {escape(w["extra"])} more after the due date">'
+            f'<div class="sb-wcard-head"><span role="heading" aria-level="3">Late fee</span>'
+            f'<span class="sb-cmp sb-cmp-warn">{icon("alert", 16)}+{escape(w["extra"])}</span></div>'
+            f'<div class="sb-late" aria-hidden="true"><i style="flex:{w["pct"]}"></i><b style="flex:{100 - w["pct"]:.1f}"></b></div>'
+            f'<div class="sb-late-lbl"><span>On time {escape(w["on_time"])}</span><span>Late {escape(w["late"])}</span></div>'
+            '</section>')
+
+
+def meter_rows(lines: list[dict], max_abs: float, kind: str = "charge") -> str:
+    """Tap-to-explain rows: icon, name, amount and a bar sized by rupees. Tapping opens one line of text.
+
+    lines: {"icon", "label", "amount" (number), "amount_text", "en", "ur"}. Both languages are in the page;
+    lang_toggle() switches which one shows, in the browser, without a rerun (a rerun would fold the section)."""
+    out = []
+    for ln in lines:
+        amt = ln["amount"] or 0
+        credit = amt < 0
+        width = max(2.0, 100 * abs(amt) / max_abs) if max_abs else 0
+        text = (f'<p class="sb-mr-en" lang="en">{escape(ln["en"])}</p>'
+                f'<p class="sb-mr-ur" lang="ur" dir="rtl">{escape(ln["ur"])}</p>')
+        out.append(f'<details class="sb-mr{" sb-mr-credit" if credit else ""}"><summary>'
+                   f'{ring(ln["icon"])}<span class="sb-mr-name">{escape(ln["label"])}</span>'
+                   f'<span class="sb-mr-amt">{escape(ln["amount_text"])}</span>'
+                   f'<span class="sb-mr-track" aria-hidden="true"><i style="width:{width:.0f}%"></i></span>'
+                   f'</summary>{text}</details>')
+    return f'<div class="sb-mrows sb-mrows-{kind}">{"".join(out)}</div>'
+
+
+def lang_toggle() -> str:
+    """English / Urdu switch for the tap-to-explain rows. A native <details> + CSS :has(), so no rerun."""
+    return ('<details class="sb-lang" id="sb-lang-ur"><summary>'
+            '<span class="sb-lang-k">Explanations in</span>'
+            '<span class="sb-lang-pill sb-lang-en-pill">English</span>'
+            '<span class="sb-lang-pill sb-lang-ur-pill" lang="ur">اردو</span>'
+            '<span class="sb-sr">Switch explanation language</span></summary></details>')
 
 
 def split_card(w: dict) -> str:

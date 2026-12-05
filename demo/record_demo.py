@@ -86,7 +86,7 @@ def run(url: str, bill: Path, out: Path, batch: bool, mobile: bool, bill2: Path 
         page.set_input_files("input[type=file]", str(bill))
         time.sleep(2.5)
         caption(page, "Claude reads the bill; all maths is done in Python", 0.5)
-        page.get_by_role("button", name="Read this bill").click()
+        page.get_by_role("button", name="Explain Bill").click()
         page.locator(".sb-w1").wait_for(timeout=180_000)
         time.sleep(1)
 
