@@ -16,3 +16,11 @@ def test_app_no_longer_uses_st_image():
     from pathlib import Path
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
     assert "st.image(" not in app
+
+
+def test_no_sidebar_and_footer_keeps_trust_facts():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
+    assert "st.sidebar" not in app and "settings_panel()" in app
+    note = ui_theme.footer_note()
+    assert "not affiliated" in note and "never stored" in note
