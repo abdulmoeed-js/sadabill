@@ -8,7 +8,7 @@ from sadabill import ui_theme
 def test_bill_photo_inlines_and_downsizes():
     html = ui_theme.bill_photo(Image.new("RGBA", (2400, 3000), "white"), alt='Bill "photo"', caption="Your bill")
     assert 'src="data:image/jpeg;base64,' in html
-    assert 'alt="Bill &quot;photo&quot;"' in html and "<figcaption>Your bill</figcaption>" in html
+    assert 'alt="Bill &quot;photo&quot;"' in html and "<figcaption>Your bill · Hover or tap" in html
     assert len(html) < 400_000
 
 
@@ -16,6 +16,13 @@ def test_app_no_longer_uses_st_image():
     from pathlib import Path
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
     assert "st.image(" not in app
+
+
+def test_bill_photo_has_zoom_cells_and_rules():
+    html = ui_theme.bill_photo(Image.new("RGB", (100, 100), "white"), alt="Bill")
+    assert html.count('class="sb-zc"') == ui_theme.ZOOM_GRID ** 2
+    css = ui_theme.css()
+    assert ".sb-zc:nth-child(25):hover) img { transform: scale(2.2); transform-origin: 90% 90%; }" in css
 
 
 def test_no_sidebar_and_footer_keeps_trust_facts():

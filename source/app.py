@@ -148,8 +148,26 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
-    st.markdown('<div class="sb-wgrid">' + ui.split_card(widgets.money_split(l1))
-                + ui.usage_card(usage) + "</div>", unsafe_allow_html=True)
+    split = widgets.money_split(l1)
+    left, right = st.columns(2, gap="small")
+    with left:
+        st.markdown(ui.split_card(split), unsafe_allow_html=True)
+        parts = widgets.part_questions(split) if key else []
+        if parts:
+            by_label = {p["label"]: p["question"] for p in parts}
+            st.pills("Tap a part to ask about it", list(by_label), key=f"sb_parts_{key}",
+                     on_change=_ask_about_part, args=(key, by_label))
+    with right:
+        st.markdown(ui.usage_card(usage), unsafe_allow_html=True)
+
+
+def _ask_about_part(key: str, by_label: dict) -> None:
+    """A tapped part of the money split becomes the question, and is answered straight away."""
+    picked = st.session_state.get(f"sb_parts_{key}")
+    if picked:
+        st.session_state[f"question_{key}"] = by_label[picked]
+        st.session_state[f"auto_ask_{key}"] = True
+        st.session_state[f"sb_parts_{key}"] = None  # so the same part can be tapped again later
 
 
 def render_full_details(ext: Extraction) -> None:
@@ -200,7 +218,8 @@ def render_qa(ext: Extraction, key: str) -> None:
             st.session_state[f"question_{key}"] = q
     question = st.text_input("Your question", key=f"question_{key}",
                              placeholder="Or type your own question", label_visibility="collapsed")
-    if st.button("Ask", type="primary", key=f"ask_{key}") and question.strip():
+    asked = st.button("Ask", type="primary", key=f"ask_{key}")
+    if (asked or st.session_state.pop(f"auto_ask_{key}", False)) and question.strip():
         try:
             with st.spinner("Working out the answer from your bill..."):
                 deploy.check_budget(st.session_state, "questions")
@@ -251,11 +270,13 @@ with tab_decode:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
                 if st.button("Read this bill", type="primary", width="stretch"):
+                    waiting = st.empty()
+                    waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
                     try:
-                        with st.spinner("Reading the bill (about 20 to 60 seconds)..."):
-                            st.session_state[f"ext_{key}"] = read_bill(image)
+                        st.session_state[f"ext_{key}"] = read_bill(image)
                         st.rerun()  # redraw with the photo folded away and the results first
                     except FRIENDLY_ERRORS as exc:
+                        waiting.empty()
                         st.error(str(exc))
             ext = st.session_state.get(f"ext_{key}")
             if ext:
@@ -349,12 +370,15 @@ with tab_compare:
             ready = all(st.session_state.get(k) for _, k in exts)
             if not ready and st.button("Read both bills", type="primary", width="stretch"):
                 try:
+                    waiting = st.empty()
                     for i, (img, k) in enumerate(exts, start=1):
                         if not st.session_state.get(k):
-                            with st.spinner(f"Reading bill {i} of 2 (about 20 to 60 seconds each)..."):
-                                st.session_state[k] = read_bill(img)
+                            waiting.markdown(ui.reading_card(f"Reading bill {i} of 2", "about 20 to 60 seconds each"),
+                                             unsafe_allow_html=True)
+                            st.session_state[k] = read_bill(img)
                     st.rerun()
                 except FRIENDLY_ERRORS as exc:
+                    waiting.empty()
                     st.error(str(exc))
             if ready:
                 render_compare(st.session_state[exts[0][1]], st.session_state[exts[1][1]])
