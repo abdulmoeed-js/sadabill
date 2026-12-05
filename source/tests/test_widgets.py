@@ -119,6 +119,7 @@ def test_amount_card_count_up_keeps_plain_text_and_checks_list():
 def test_reading_card_is_announced_and_motion_respects_reduced_motion():
     html = ui_theme.reading_card()
     assert 'role="status"' in html and "about 20 to 60 seconds" in html
+    assert 'class="sb-scan"' in html and 'class="sb-rprog"' in html and 'class="sb-dots"' in html
     css = ui_theme.css()
     assert css.index("@keyframes sb-rise") < css.index("prefers-reduced-motion: reduce")
 
@@ -151,3 +152,19 @@ def test_short_explanations_and_rows():
     assert 'class="sb-lang"' in ui_theme.lang_toggle()
     card = ui_theme.bridge_card(widgets.bridge(GOLDEN))
     assert 'role="img"' in card and "making this month&#x27;s bill PKR 45,570" in card
+
+
+def test_brand_header_is_centred_receipt_with_motto():
+    html = ui_theme.hero_compact()
+    assert 'role="heading" aria-level="1">SadaBill<' in html and "Explaining Utility Bills" in html
+    assert ui_theme._ICON_PATHS["receipt"] in html and ui_theme._ICON_PATHS["bolt"] not in html
+
+
+def test_gate_and_upload_copy():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
+    assert 'st.form_submit_button("Enter SadaBill"' in app and "Press <strong>Enter SadaBill</strong> below" in app
+    assert 'key="sb_upload", label_visibility="collapsed"' in app
+    css = ui_theme.css()
+    assert '"Upload Your Bill"' in ui_theme.upload_label_script() and '[data-testid="InputInstructions"] { display: none; }' in css
+    assert 'Ask a question' in app

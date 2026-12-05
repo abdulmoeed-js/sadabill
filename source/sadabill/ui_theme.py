@@ -81,6 +81,8 @@ _ICON_PATHS = {
     "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "sparkle": '<path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m6 6 2.5 2.5"/><path d="m15.5 15.5 2.5 2.5"/><path d="m18 6-2.5 2.5"/><path d="M8.5 15.5 6 18"/>',
     "cpu": '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    "zoom": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M11 8v6"/><path d="M8 11h6"/>',
+    "image": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
     "scale": '<path d="M12 3v18"/><path d="M5 21h14"/><path d="M4 7h16"/><path d="m4 7-2 6a3 3 0 0 0 4 0z"/><path d="m20 7-2 6a3 3 0 0 0 4 0z"/>',
 }
 
@@ -130,12 +132,12 @@ def section_label(text: str, aside: str | None = None) -> str:
     return (f'<div class="sb-sechead"><span role="heading" aria-level="3">{escape(text)}</span>{right}</div>')
 
 
-def hero_compact() -> str:
-    """One-line header: mark, name and tagline. Leaves the first screen for the upload."""
+def hero_compact(motto: str = "Explaining Utility Bills") -> str:
+    """Centred brand block: a large receipt mark, the SadaBill name, and the motto in smaller type below."""
     return ('<header class="sb-top">'
-            f'<span class="sb-top-mark">{icon("bolt", 22, TOKENS["forest_900"])}</span>'
-            '<span class="sb-top-name">SadaBill</span>'
-            '<span class="sb-top-sub">Your electricity bill, explained</span></header>')
+            f'<span class="sb-top-mark" aria-hidden="true">{icon("receipt", 44, TOKENS["forest_900"])}</span>'
+            '<div class="sb-top-name" role="heading" aria-level="1">SadaBill</div>'
+            f'<p class="sb-top-sub">{escape(motto)}</p></header>')
 
 
 def footer_note() -> str:
@@ -157,11 +159,36 @@ def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int =
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=80, optimize=True)
     src = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-    hint = "Hover or tap a part of the photo to zoom in"
-    cap = f"<figcaption>{escape(caption)} · {hint}</figcaption>" if caption else f"<figcaption>{hint}</figcaption>"
+    cap = f"<figcaption>{escape(caption)}</figcaption>" if caption else ""
     cells = '<span class="sb-zc"></span>' * (ZOOM_GRID * ZOOM_GRID)
-    return (f'<figure class="sb-photo"><div class="sb-zoom"><img src="{src}" alt="{escape(alt)}">'
-            f'<div class="sb-zgrid" aria-hidden="true">{cells}</div></div>{cap}</figure>')
+    return photo_frame(f'<figure class="sb-photo"><div class="sb-zoom"><img src="{src}" alt="{escape(alt)}">'
+                       f'<div class="sb-zgrid" aria-hidden="true">{cells}</div></div>{cap}</figure>')
+
+
+def upload_label_script(text: str = "Upload Your Bill") -> str:
+    """For st.components.v1.html (height 0): renames the uploader's own "Upload" button to `text`.
+
+    Streamlit gives no option for that label. The script reaches into the app page (same origin) and keeps
+    the label as Streamlit redraws. If it cannot run, the button still works and reads "Upload"."""
+    import json
+    return ("<script>(function(){const d=window.parent.document,t=" + json.dumps(text) + ";"
+            "function fix(){d.querySelectorAll('.st-key-sb_upload [data-testid=\"stFileUploaderDropzone\"] "
+            "button[data-testid=\"stBaseButton-secondary\"] [data-testid=\"stMarkdownContainer\"] p')"
+            ".forEach(p=>{if(p.textContent!==t)p.textContent=t;});}"
+            "fix();new MutationObserver(fix).observe(d.body,{childList:true,subtree:true});})();</script>")
+
+
+def photo_frame(body: str = "", state: str = "ready") -> str:
+    """The box the zoomable bill photo lives in. state: "empty" (before upload), "loading" or "ready"."""
+    if state == "empty":
+        body = (f'<div class="sb-pf-empty">{icon("image", 34, TOKENS["forest_700"])}'
+                '<span>Your bill photo will appear here</span></div>')
+    elif state == "loading":
+        body = ('<div class="sb-pf-loading" role="status"><span class="sb-pf-spin" aria-hidden="true"></span>'
+                '<span>Loading your bill photo…</span></div>')
+    return (f'<section class="sb-pf sb-pf--{state}" aria-label="Bill photo">'
+            f'<div class="sb-pf-head"><span class="sb-pf-chip">{icon("zoom", 18)}Tap or Zoom Bill</span></div>'
+            f'{body}</section>')
 
 
 ZOOM_GRID = 5  # the photo is split into 5 x 5 invisible hover cells; each zooms in around its own centre
@@ -230,11 +257,18 @@ def reading_card(title: str = "Reading your bill", estimate: str = "about 20 to 
     sk = ('<div class="sb-sk sb-sk-hero"></div>'
           '<div class="sb-wcard"><div class="sb-sk" style="width:55%"></div><div class="sb-sk sb-sk-bar"></div>'
           '<div class="sb-sk" style="width:80%"></div><div class="sb-sk" style="width:65%"></div></div>')
+    lines = "".join(f'<i style="--i:{i};width:{w}%"></i>' for i, w in enumerate((70, 45, 85, 60, 90, 40, 75)))
+    scanner = (f'<div class="sb-scan" aria-hidden="true"><div class="sb-scan-paper">'
+               f'<b class="sb-scan-amt"></b>{lines}</div><span class="sb-scan-beam"></span>'
+               f'<span class="sb-scan-glow"></span></div>')
+    dots = '<span class="sb-dots" aria-hidden="true"><i></i><i></i><i></i></span>'
     return (f'<section class="sb-reading" aria-label="{escape(title)}">'
-            f'<div class="sb-wcard"><div class="sb-wcard-head"><span>{escape(title)}</span>'
+            f'<div class="sb-wcard sb-rcard"><div class="sb-rcard-top">{scanner}<div class="sb-rcard-main">'
+            f'<div class="sb-wcard-head"><span>{escape(title)}{dots}</span>'
             f'<span class="sb-wcard-aside">{escape(estimate)}</span></div>'
             f'<div class="sb-sr-only" role="status">{escape(title)}, {escape(estimate)}.</div>'
-            f'<ol class="sb-steps" aria-hidden="true">{"".join(lis)}</ol></div>'
+            f'<div class="sb-rprog" aria-hidden="true"><i></i></div>'
+            f'<ol class="sb-steps" aria-hidden="true">{"".join(lis)}</ol></div></div></div>'
             f'<div class="sb-skel" aria-hidden="true">{sk}</div></section>')
 
 
@@ -253,7 +287,7 @@ def amount_card(w: dict, show_late: bool = True) -> str:
     chip = _checks(w["trust"]) if w["trust"] else ""
     ctx = f'<span class="sb-w1-ctx">{escape(w["context"])}</span>' if w["context"] else ""
     aria = f'{label}: {w["amount"]}' + (f'. {w["status"]}' if w.get("status") else "")
-    deco = f'<span class="sb-w1-deco" aria-hidden="true">{icon("bolt", 180)}</span>'
+    deco = f'<span class="sb-w1-deco" aria-hidden="true">{icon("receipt", 180)}</span>'
     return (f'<section class="sb-w1{tone}" aria-label="{escape(aria)}">{deco}'
             f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}</span>{ctx}</div>'
             f'<div class="sb-w1-amount" role="heading" aria-level="2">{_count_up(w["amount"])}</div>'
@@ -627,11 +661,6 @@ def css() -> str:
   [data-testid="stFileChips"] button, [data-testid="stElementToolbar"] button,
   [data-testid="stSidebarCollapseButton"] button, [data-testid="stCode"] button {{ min-width: 44px; min-height: 44px; }}
   /* ---- simplified results: four widgets ---- */
-  .sb-top {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }}
-  .sb-top-mark {{ width: 36px; height: 36px; border-radius: 50%; background: {t['lime_500']}; display: inline-flex;
-    align-items: center; justify-content: center; }}
-  .sb-top-name {{ font-family: {t['font_display']}; font-weight: 900; font-size: 22px; text-transform: uppercase; }}
-  .sb-top-sub {{ color: {t['ink_600']}; font-size: 15px; }}
   .sb-w1 {{ background: {t['forest_900']}; color: {t['white']}; border-radius: {t['radius_card']}; padding: 22px;
     margin: 8px 0 12px; }}
   .sb-w1-head {{ display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: #D9EFC6; }}
@@ -695,7 +724,7 @@ def css() -> str:
 {_motion_css(t)}
   @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition: none !important;
     animation: none !important; }}
-    .sb-zoom img {{ transition: none !important; }} }}
+    .sb-zoom img {{ transition: none !important; }} .sb-rprog {{ display: none; }} }}
   @media (forced-colors: active) {{ .sb-wcard, .sb-w1, .sb-answer, .sb-cmp, .sb-w1-chip, .sb-w1-due {{ border: 1px solid CanvasText; }}
     button {{ border: 1px solid ButtonText !important; }} }}
   /* ---- mobile first: phones up to 640px ---- */
