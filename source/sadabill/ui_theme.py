@@ -167,7 +167,7 @@ def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int =
                        f'<div class="sb-zgrid" aria-hidden="true">{cells}</div></div>{cap}</figure>')
 
 
-def upload_label_script(text: str = "Upload Your Bill") -> str:
+def upload_label_script(text: str = "Upload Bill") -> str:
     """For st.components.v1.html (height 0): renames the uploader's own "Upload" button to `text`.
 
     Streamlit gives no option for that label. The script reaches into the app page (same origin) and keeps

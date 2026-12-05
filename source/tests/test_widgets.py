@@ -166,5 +166,5 @@ def test_gate_and_upload_copy():
     assert 'st.form_submit_button("Enter SadaBill"' in app and "Press <strong>Enter SadaBill</strong> below" in app
     assert 'key="sb_upload", label_visibility="collapsed"' in app
     css = ui_theme.css()
-    assert '"Upload Your Bill"' in ui_theme.upload_label_script() and '[data-testid="InputInstructions"] { display: none; }' in css
+    assert '"Upload Bill"' in ui_theme.upload_label_script() and '[data-testid="InputInstructions"] { display: none; }' in css
     assert 'Ask a question' in app
