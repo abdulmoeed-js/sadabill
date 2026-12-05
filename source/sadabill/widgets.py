@@ -22,6 +22,46 @@ STARTER_QUESTIONS = [
     "How much of my bill is taxes?",
 ]
 
+# Plain-English names for the maths checks, shown when someone taps "Maths checked".
+CHECK_LABELS = {
+    "readings_match_units": "Meter readings match the units billed",
+    "charges_add_up": "Charge lines add up to the charges total",
+    "taxes_add_up": "Tax lines add up to the tax total",
+    "subtotals_make_current_bill": "Charges plus taxes make this month's bill",
+    "payable_matches_bill_plus_arrears": "This month's bill plus carry-over makes the amount due",
+    "late_amount_not_lower": "The late amount is not lower than the on-time amount",
+    "due_after_issue": "The due date comes after the issue date",
+    "month_matches_reading_date": "The bill month matches the meter reading date",
+    "payable_present": "The amount due was found on the bill",
+}
+
+# "Ask about this part" chips under the money split: segment kind -> question template.
+PART_QUESTIONS = {
+    "energy": "Why is my energy charge {amount}?",
+    "other": "What are the other charges of {amount}?",
+    "tax": "Why are my taxes {amount}?",
+    "credit": "Where does my credit of {amount} come from?",
+}
+
+
+def check_list(checks: list[dict]) -> list[dict]:
+    """Each maths check as a plain sentence with its result, passed ones first kept in run order."""
+    out = []
+    for c in checks:
+        name = c.get("name") or ""
+        out.append({"label": CHECK_LABELS.get(name, name.replace("_", " ").capitalize() or "Check"),
+                    "ok": bool(c.get("ok"))})
+    return out
+
+
+def part_questions(split: dict) -> list[dict]:
+    """One question per part of the money split, worded with the part's amount."""
+    qs = [{"label": s["label"], "question": PART_QUESTIONS[s["kind"]].format(amount=s["amount"])}
+          for s in split.get("segments", []) if s["kind"] in PART_QUESTIONS]
+    if split.get("credit"):
+        qs.append({"label": "Credits", "question": PART_QUESTIONS["credit"].format(amount=split["credit"])})
+    return qs
+
 
 def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | None = None) -> dict:
     """Widget 1. Leads with what the bill prints as payable; when a credit wipes that to zero, leads with
@@ -69,9 +109,11 @@ def amount_due(l1: dict, checks: list[dict], flagged: list[dict], today: date | 
         late = f"After the due date: {pkr(after)} (+{pkr(after - within)})"
 
     if flagged:
-        trust = {"text": f"{len(flagged)} number{'s' if len(flagged) != 1 else ''} to check", "ok": False}
+        trust = {"text": f"{len(flagged)} number{'s' if len(flagged) != 1 else ''} to check", "ok": False,
+                 "items": check_list(checks)}
     elif checks:
-        trust = {"text": f"Maths checked {sum(c['ok'] for c in checks)}/{len(checks)}", "ok": True}
+        trust = {"text": f"Maths checked {sum(c['ok'] for c in checks)}/{len(checks)}", "ok": True,
+                 "items": check_list(checks)}
     else:
         trust = None
 

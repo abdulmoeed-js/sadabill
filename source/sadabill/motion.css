@@ -1,0 +1,121 @@
+  /* ==== motion and polish (all switched off by prefers-reduced-motion below) ==== */
+  @keyframes sb-rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes sb-fade { from { opacity: 0; } }
+  @keyframes sb-fillx { from { transform: scaleX(0); } }
+  @keyframes sb-growy { from { transform: scaleY(0); } }
+  @keyframes sb-ring { 0% { box-shadow: 0 0 0 0 rgba(174,229,126,.95); } 100% { box-shadow: 0 0 0 10px rgba(174,229,126,0); } }
+  @keyframes sb-shimmer { to { background-position: -150% 0; } }
+  @keyframes sb-spin { to { transform: rotate(360deg); } }
+  @keyframes sb-show { to { opacity: 1; } }
+  @keyframes sb-hide { to { opacity: 0; } }
+  @keyframes sb-step-on { to { color: @ink_900@; } }
+  @keyframes sb-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+  /* results arrive in reading order: amount, money split, usage, then the rest */
+  .sb-w1 { animation: sb-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-wc-split { animation: sb-rise .5s .12s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-wc-usage { animation: sb-rise .5s .24s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-answer, .sb-q, .sb-ctgrid .sb-ct { animation: sb-rise .4s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-ctgrid .sb-ct:nth-child(2) { animation-delay: .08s; } .sb-ctgrid .sb-ct:nth-child(3) { animation-delay: .16s; }
+  /* bars grow into place; this month's bar lands last with one lime pulse */
+  .sb-seg { transform-origin: left center; animation: sb-fillx .55s cubic-bezier(.2,.8,.2,1) both;
+    animation-delay: calc(.35s + var(--i, 0) * .12s); }
+  .sb-mb span { transform-origin: bottom center; animation: sb-growy .45s cubic-bezier(.2,.8,.2,1) both;
+    animation-delay: calc(.45s + var(--i, 0) * 35ms); }
+  .sb-mb-now span { animation: sb-growy .5s cubic-bezier(.2,.8,.2,1) 1s both, sb-ring 1s 1.5s ease-out 1; }
+  /* amount due counts up once (CSS only); plain text is kept for screen readers and older browsers */
+  @property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  @property --t { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  @property --h { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  @property --u { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  @counter-style sb-pad3 { system: extends decimal; pad: 3 "0"; }
+  .sb-count { display: none; }
+  @supports (width: round(down, 10px, 1px)) and (width: mod(10px, 3px)) {
+    .sb-w1-amount .sb-amt-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);
+      white-space: nowrap; }
+    .sb-count { display: inline; }
+    .sb-count-n { --n: var(--to); animation: sb-count .9s cubic-bezier(.15,.85,.25,1) .1s both; }
+    .sb-count-s .sb-count-n { counter-reset: h var(--n); }
+    .sb-count-s .sb-count-n::after { content: counter(h); }
+    .sb-count-k .sb-count-n { --t: round(down, var(--n) / 1000, 1); --h: mod(var(--n), 1000);
+      counter-reset: t var(--t) h var(--h); }
+    .sb-count-k .sb-count-n::after { content: counter(t) "," counter(h, sb-pad3); }
+    .sb-count-m .sb-count-n { --u: round(down, var(--n) / 1000000, 1); --t: mod(round(down, var(--n) / 1000, 1), 1000);
+      --h: mod(var(--n), 1000); counter-reset: u var(--u) t var(--t) h var(--h); }
+    .sb-count-m .sb-count-n::after { content: counter(u) "," counter(t, sb-pad3) "," counter(h, sb-pad3); }
+  }
+  @keyframes sb-count { from { --n: var(--from); } }
+  /* subtle parallax: the bolt in the amount card drifts slower than the page as you scroll */
+  .sb-w1 { position: relative; overflow: hidden; isolation: isolate; }
+  .sb-w1 > :not(.sb-w1-deco) { position: relative; }
+  .sb-w1-deco { position: absolute; right: -28px; top: -18px; color: @lime_500@; opacity: .10; z-index: -1;
+    pointer-events: none; }
+  @supports (animation-timeline: view()) {
+    @keyframes sb-parallax { from { transform: translateY(-26px) rotate(-6deg); } to { transform: translateY(34px) rotate(4deg); } }
+    .sb-w1-deco { animation: sb-parallax linear both; animation-timeline: view(); }
+    .sb-top-mark { animation: sb-parallax-mark linear both; animation-timeline: scroll(); }
+    @keyframes sb-parallax-mark { to { transform: rotate(180deg); } }
+  }
+  /* maths checks: tap the chip to open the list in place */
+  .sb-checks { display: inline-block; max-width: 100%; }
+  .sb-checks summary { list-style: none; cursor: pointer; min-height: 44px; padding: 8px 14px;
+    transition: background .15s ease, transform .1s ease; }
+  .sb-checks summary::-webkit-details-marker { display: none; }
+  .sb-checks summary:hover { background: rgba(255,255,255,.2); }
+  .sb-checks summary:active { transform: scale(.97); }
+  .sb-chev-s { display: inline-flex; transition: transform .2s ease; }
+  .sb-checks[open] .sb-chev-s { transform: rotate(90deg); }
+  .sb-checks-pop { background: @white@; color: @ink_900@; border-radius: @radius_input@; padding: 14px 16px;
+    margin-top: 10px; animation: sb-pop .25s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-checks-head { font-weight: 700; font-size: 16px; }
+  .sb-checks-pop p { margin: 2px 0 8px; font-size: 14px; color: @ink_600@; }
+  .sb-checks-pop ul { list-style: none; margin: 0; padding: 0; }
+  .sb-checks-pop li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; font-size: 15px; line-height: 21px;
+    animation: sb-rise .3s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-checks-pop li:nth-child(2) { animation-delay: .04s; } .sb-checks-pop li:nth-child(3) { animation-delay: .08s; }
+  .sb-checks-pop li:nth-child(4) { animation-delay: .12s; } .sb-checks-pop li:nth-child(5) { animation-delay: .16s; }
+  .sb-checks-pop li:nth-child(n+6) { animation-delay: .2s; }
+  .sb-checks-pop li svg { flex: none; margin-top: 1px; }
+  .sb-ck-ok svg { color: @forest_700@; } .sb-ck-bad svg { color: @warning_700@; } .sb-ck-bad { color: @warning_700@; }
+  /* "ask about a part" chips under the money split */
+  [class*="st-key-sb_parts"] { margin-top: -6px; }
+  [class*="st-key-sb_parts"] [role="radiogroup"] { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
+  [class*="st-key-sb_parts"] button { background: @lime_100@; border-color: transparent; color: @forest_900@; }
+  [class*="st-key-sb_parts"] button:hover { background: @lime_150@; border-color: @forest_900@; color: @forest_900@; }
+  [class*="st-key-sb_parts"] button p { font-weight: 600; color: @forest_900@; }
+  [data-testid="stButtonGroup"] button { min-height: 44px; border-radius: @radius_pill@;
+    transition: background .15s ease, transform .1s ease; }
+  [data-testid="stButtonGroup"] button:active { transform: scale(.96); }
+  /* reading card: steps tick off and a skeleton shows where results will land */
+  .sb-reading { animation: sb-fade .3s ease both; margin-top: 12px; }
+  .sb-steps, .sb-checks-pop ul { list-style: none; margin: 0 !important; padding: 0 !important; }
+  .sb-steps li, .sb-checks-pop li { margin: 0 !important; }
+  .sb-steps li { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 16px; color: @ink_400@;
+    animation: sb-step-on .2s var(--on) forwards; }
+  .sb-st-ico { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid @ring@; flex: none; }
+  .sb-st-spin { position: absolute; inset: -1.5px; border-radius: 50%; border: 2px solid @forest_900@;
+    border-top-color: transparent; opacity: 0;
+    animation: sb-spin .9s linear infinite, sb-show .01s var(--on) forwards, sb-hide .01s var(--off) forwards; }
+  .sb-st-done { position: absolute; inset: -1.5px; border-radius: 50%; background: @lime_500@; display: flex;
+    align-items: center; justify-content: center; opacity: 0; animation: sb-show .2s var(--off) forwards; }
+  .sb-sk { height: 12px; border-radius: 8px; margin: 10px 0; background: linear-gradient(90deg, #E9EAE8 25%, #F6F7F5 50%, #E9EAE8 75%);
+    background-size: 300% 100%; animation: sb-shimmer 1.4s linear infinite; }
+  .sb-sk-hero { height: 150px; border-radius: @radius_card@; margin: 0 0 12px; }
+  .sb-sk-bar { height: 14px; }
+  /* bill photo: hover or tap to zoom in around that spot */
+  .sb-zoom { position: relative; overflow: hidden; border-radius: 12px; cursor: zoom-in; }
+  .sb-zoom img { transition: transform .3s cubic-bezier(.2,.8,.2,1); will-change: transform; border-radius: 0 !important; }
+  .sb-zgrid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(5, 1fr); }
+  @ZOOM@
+  /* tap feedback and gentle lift on cards (pointer devices only) */
+  .stButton button, .stDownloadButton button, .stFormSubmitButton button { transition: background .15s ease,
+    transform .1s ease, box-shadow .15s ease; }
+  .stButton button:active, .stDownloadButton button:active, .stFormSubmitButton button:active { transform: scale(.97); }
+  .stTabs [role="tab"] { transition: background .2s ease; }
+  .sb-why summary:active { transform: scale(.98); }
+  .sb-why[open] p { animation: sb-rise .25s ease both; }
+  @media (hover: hover) {
+    .sb-wcard, .sb-w1 { transition: transform .2s ease, box-shadow .2s ease; }
+    .sb-wc-split:hover, .sb-wc-usage:hover, .sb-ct:hover { transform: translateY(-2px); box-shadow: @shadow_float@; }
+    button[data-testid="stBaseButton-primary"]:hover { box-shadow: 0 6px 16px rgba(79,127,37,.28); }
+  }

@@ -7,7 +7,9 @@ Icons are simple line icons drawn in the Lucide style (24px grid, 1.75 stroke, r
 
 from __future__ import annotations
 
+import re
 from html import escape
+from pathlib import Path
 
 from .a11y import chart_label
 
@@ -149,30 +151,105 @@ def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int =
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=80, optimize=True)
     src = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-    cap = f"<figcaption>{escape(caption)}</figcaption>" if caption else ""
-    return f'<figure class="sb-photo"><img src="{src}" alt="{escape(alt)}">{cap}</figure>'
+    hint = "Hover or tap a part of the photo to zoom in"
+    cap = f"<figcaption>{escape(caption)} · {hint}</figcaption>" if caption else f"<figcaption>{hint}</figcaption>"
+    cells = '<span class="sb-zc"></span>' * (ZOOM_GRID * ZOOM_GRID)
+    return (f'<figure class="sb-photo"><div class="sb-zoom"><img src="{src}" alt="{escape(alt)}">'
+            f'<div class="sb-zgrid" aria-hidden="true">{cells}</div></div>{cap}</figure>')
+
+
+ZOOM_GRID = 5  # the photo is split into 5 x 5 invisible hover cells; each zooms in around its own centre
+
+
+def _zoom_css() -> str:
+    """One rule per hover cell: zoom the photo around that cell's centre (pure CSS, no JavaScript)."""
+    out = []
+    for i in range(ZOOM_GRID * ZOOM_GRID):
+        x = (i % ZOOM_GRID + 0.5) * 100 / ZOOM_GRID
+        y = (i // ZOOM_GRID + 0.5) * 100 / ZOOM_GRID
+        out.append(f".sb-zoom:has(.sb-zc:nth-child({i + 1}):hover) img {{ transform: scale(2.2); "
+                   f"transform-origin: {x:g}% {y:g}%; }}")
+    return "\n".join(out)
+
+
+def _count_up(text: str) -> str:
+    """The amount as plain text for everyone, plus a CSS count-up copy shown where the browser supports it.
+
+    The count-up starts at the amount's leading power of ten (10,000 for 45,570) so the comma groups never
+    show half-formed values, and it is hidden from screen readers, which read the plain text."""
+    m = re.fullmatch(r"PKR ([\d,]+)(\.\d+)?", text or "")
+    if not m:
+        return escape(text)
+    n = int(m.group(1).replace(",", ""))
+    dec = m.group(2) or ""
+    size = "m" if n >= 1_000_000 else ("k" if n >= 1000 else "s")
+    start = 10 ** (len(str(n)) - 1) if n >= 1000 else 0
+    return (f'<span class="sb-amt-txt">{escape(text)}</span>'
+            f'<span class="sb-count sb-count-{size}" aria-hidden="true" style="--to:{n};--from:{start}">'
+            f'PKR <span class="sb-count-n"></span>{escape(dec)}</span>')
+
+
+def _checks(trust: dict) -> str:
+    """The maths-check chip. Tapping it opens the list of checks in place (a native details element)."""
+    cls = "sb-w1-chip" + ("" if trust["ok"] else " sb-w1-chip-warn")
+    chip = f'{icon("check" if trust["ok"] else "alert", 16)}{escape(trust["text"])}'
+    items = trust.get("items") or []
+    if not items:
+        return f'<span class="{cls}">{chip}</span>'
+    lis = "".join(f'<li class="{"sb-ck-ok" if c["ok"] else "sb-ck-bad"}">'
+                  f'{icon("check" if c["ok"] else "alert", 18)}<span>{escape(c["label"])}'
+                  f'{"" if c["ok"] else " (check the paper bill)"}</span></li>' for c in items)
+    passed = sum(c["ok"] for c in items)
+    head = (f"All {len(items)} checks passed" if passed == len(items)
+            else f"{passed} of {len(items)} checks passed")
+    return (f'<details class="sb-checks"><summary class="{cls}">{chip}'
+            f'<span class="sb-chev-s">{icon("chevron", 14)}</span></summary>'
+            f'<div class="sb-checks-pop"><div class="sb-checks-head">{head}</div>'
+            f'<p>Every number below was worked out in Python from the bill as printed.</p>'
+            f'<ul>{lis}</ul></div></details>')
+
+
+def reading_card(title: str = "Reading your bill", estimate: str = "about 20 to 60 seconds") -> str:
+    """Shown while the bill is read: steps that tick off over time and a skeleton of the results.
+
+    The step timings are typical, not live progress; the last step keeps spinning until the result lands."""
+    steps = [("Reading the photo", 0, 4), ("Finding the amount and due date", 4, 12),
+             ("Checking the maths", 12, 20), ("Getting your results ready", 20, None)]
+    lis = []
+    for label, on, off in steps:
+        style = f"--on:{on}s;" + (f"--off:{off}s" if off is not None else "--off:9999s")
+        lis.append(f'<li style="{style}"><span class="sb-st-ico"><i class="sb-st-spin"></i>'
+                   f'<i class="sb-st-done">{icon("check", 14, TOKENS["forest_900"])}</i></span>'
+                   f'<span>{escape(label)}</span></li>')
+    sk = ('<div class="sb-sk sb-sk-hero"></div>'
+          '<div class="sb-wcard"><div class="sb-sk" style="width:55%"></div><div class="sb-sk sb-sk-bar"></div>'
+          '<div class="sb-sk" style="width:80%"></div><div class="sb-sk" style="width:65%"></div></div>')
+    return (f'<section class="sb-reading" aria-label="{escape(title)}">'
+            f'<div class="sb-wcard"><div class="sb-wcard-head"><span>{escape(title)}</span>'
+            f'<span class="sb-wcard-aside">{escape(estimate)}</span></div>'
+            f'<div class="sb-sr-only" role="status">{escape(title)}, {escape(estimate)}.</div>'
+            f'<ol class="sb-steps" aria-hidden="true">{"".join(lis)}</ol></div>'
+            f'<div class="sb-skel" aria-hidden="true">{sk}</div></section>')
 
 
 def amount_card(w: dict) -> str:
     """Widget 1: amount due, due date with countdown, late price, carry-over, and the maths-check chip."""
     tone = {"soon": " sb-w1-soon", "past": " sb-w1-past", "covered": " sb-w1-past"}.get(w["tone"], "")
     prefix = w.get("due_prefix", "Pay by")
-    due = (f'<div class="sb-w1-due">{icon("clock", 18)}<span>{escape(prefix)} <strong>{escape(w["due"])}</strong>'
+    due_icon = "alert" if w["tone"] == "soon" else "clock"
+    due = (f'<div class="sb-w1-due">{icon(due_icon, 18)}<span>{escape(prefix)} <strong>{escape(w["due"])}</strong>'
            f'{" · " + escape(w["countdown"]) if w["countdown"] else ""}</span></div>') if w["due"] else ""
     label = w.get("label", "Amount due")
     status = (f'<span class="sb-w1-chip sb-w1-status">{icon("check", 16)}{escape(w["status"])}</span>'
               if w.get("status") else "")
     lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>' for x in (w["late"], w["carry"]) if x)
-    chip = ""
-    if w["trust"]:
-        cls = "sb-w1-chip" + ("" if w["trust"]["ok"] else " sb-w1-chip-warn")
-        chip = (f'<span class="{cls}">{icon("check" if w["trust"]["ok"] else "alert", 16)}'
-                f'{escape(w["trust"]["text"])}</span>')
+    chip = _checks(w["trust"]) if w["trust"] else ""
     ctx = f'<span class="sb-w1-ctx">{escape(w["context"])}</span>' if w["context"] else ""
     aria = f'{label}: {w["amount"]}' + (f'. {w["status"]}' if w.get("status") else "")
-    return (f'<section class="sb-w1{tone}" aria-label="{escape(aria)}">'
+    deco = f'<span class="sb-w1-deco" aria-hidden="true">{icon("bolt", 180)}</span>'
+    return (f'<section class="sb-w1{tone}" aria-label="{escape(aria)}">{deco}'
             f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}</span>{ctx}</div>'
-            f'<div class="sb-w1-amount" role="heading" aria-level="2">{escape(w["amount"])}</div>'
+            f'<div class="sb-w1-amount" role="heading" aria-level="2">{_count_up(w["amount"])}</div>'
             f'{status}{due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
 
 
@@ -180,8 +257,8 @@ def split_card(w: dict) -> str:
     """Widget 2: where the money goes. One stacked bar and a three-row legend; credits on their own line."""
     if not w["segments"]:
         return ""
-    bar = "".join(f'<span class="sb-seg sb-seg-{s["kind"]}" style="width:{s["pct"]}%"></span>'
-                  for s in w["segments"])
+    bar = "".join(f'<span class="sb-seg sb-seg-{s["kind"]}" style="width:{s["pct"]}%;--i:{i}"></span>'
+                  for i, s in enumerate(w["segments"]))
     legend = "".join(
         f'<div class="sb-leg" role="listitem"><span class="sb-key sb-seg-{s["kind"]}"></span>'
         f'<span class="sb-leg-name">{escape(s["label"])}</span><span class="sb-leg-amt">{escape(s["amount"])}</span>'
@@ -189,7 +266,7 @@ def split_card(w: dict) -> str:
     credit = (f'<div class="sb-leg sb-leg-credit" role="listitem"><span class="sb-key sb-key-credit"></span>'
               f'<span class="sb-leg-name">Credits and adjustments</span><span class="sb-leg-amt">'
               f'-{escape(w["credit"])}</span><span class="sb-leg-pct"></span></div>') if w["credit"] else ""
-    return (f'<section class="sb-wcard" aria-label="Where your money goes">'
+    return (f'<section class="sb-wcard sb-wc-split" aria-label="Where your money goes">'
             f'<div class="sb-wcard-head"><span role="heading" aria-level="3">Where your money goes</span>'
             f'<span class="sb-wcard-aside">{escape(w["total"])}</span></div>'
             f'<div class="sb-bar" aria-hidden="true">{bar}</div><div role="list">{legend}{credit}</div></section>')
@@ -204,13 +281,13 @@ def usage_card(w: dict) -> str:
     chart = ""
     if w["bars"]:
         bars = "".join(f'<div class="sb-mb{" sb-mb-now" if b["current"] else ""}" aria-hidden="true">'
-                       f'<span style="height:calc(78px * {b["pct"]} / 100)"></span><em>{escape(b["label"])}</em></div>'
-                       for b in w["bars"])
+                       f'<span style="height:calc(78px * {b["pct"]} / 100);--i:{i}"></span>'
+                       f'<em>{escape(b["label"])}</em></div>' for i, b in enumerate(w["bars"]))
         chart = (f'<div class="sb-mini" role="img" aria-label="{escape(chart_label(w["bars"]))}">'
                  f'<i class="sb-avg" style="bottom:calc(78px * {w["avg_pct"]} / 100 + 18px)">'
                  f'</i>{bars}</div>')
     per = f'<div class="sb-w3-per">{escape(w["per_unit"])}</div>' if w["per_unit"] else ""
-    return (f'<section class="sb-wcard" aria-label="Your usage: {escape(w["units"])} units">'
+    return (f'<section class="sb-wcard sb-wc-usage" aria-label="Your usage: {escape(w["units"])} units">'
             f'<div class="sb-wcard-head"><span role="heading" aria-level="3">Your usage</span></div>'
             f'<div class="sb-w3-units">{escape(w["units"])} <small>units</small></div>{compare}{chart}{per}'
             '</section>')
@@ -254,6 +331,17 @@ def table(caption: str, headers: list[str], body: list[tuple[str, list[str]]]) -
     return (f'<div class="sb-table-wrap" role="region" aria-label="{escape(caption)}" tabindex="0">'
             f'<table class="sb-table"><caption class="sb-sr-only">{escape(caption)}</caption>'
             f'<thead><tr>{head}</tr></thead><tbody>{"".join(rows_html)}</tbody></table></div>')
+
+
+_MOTION_CSS = (Path(__file__).with_name("motion.css")).read_text(encoding="utf-8")
+
+
+def _motion_css(t: dict) -> str:
+    """Motion and polish layer. Kept in motion.css (plain CSS, @token@ placeholders) for readability."""
+    out = _MOTION_CSS.replace("@ZOOM@", _zoom_css())
+    for k, v in t.items():
+        out = out.replace(f"@{k}@", v)
+    return out
 
 
 def css() -> str:
@@ -462,8 +550,10 @@ def css() -> str:
     .sb-ct .sb-wcard-head {{ margin-bottom: 2px; font-size: 15px; }}
     .sb-ct-new {{ font-size: 20px; }} .sb-ct .sb-cmp {{ margin: 0; }} }}
   @media (min-width: 900px) {{ .sb-wgrid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }} }}
+{_motion_css(t)}
   @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition: none !important;
-    animation: none !important; }} }}
+    animation: none !important; }}
+    .sb-zoom img {{ transition: none !important; }} }}
   @media (forced-colors: active) {{ .sb-wcard, .sb-w1, .sb-answer, .sb-cmp, .sb-w1-chip, .sb-w1-due {{ border: 1px solid CanvasText; }}
     button {{ border: 1px solid ButtonText !important; }} }}
   /* ---- mobile first: phones up to 640px ---- */

@@ -2,7 +2,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from sadabill import widgets
+from sadabill import ui_theme, widgets
 
 GOLDEN = json.loads((Path(__file__).parent / "golden" / "KESC_0004.json").read_text())
 L1 = {**GOLDEN, "payable_within_due_date": 45570, "payable_after_due_date": 47850, "arrears": 0}
@@ -15,7 +15,8 @@ def test_amount_due_countdown_and_late_price():
     assert w["amount"] == "PKR 45,570" and w["due"] == "13 Jul 2026"
     assert (w["countdown"], w["tone"]) == ("5 days left", "ok")
     assert w["late"] == "After the due date: PKR\u00a047,850 (+PKR\u00a02,280)"
-    assert w["trust"] == {"text": "Maths checked 4/4", "ok": True}
+    assert (w["trust"]["text"], w["trust"]["ok"]) == ("Maths checked 4/4", True)
+    assert len(w["trust"]["items"]) == 4
     assert widgets.amount_due(L1, [], [], today=date(2026, 7, 12))["tone"] == "soon"
     past = widgets.amount_due(L1, [], [], today=date(2026, 7, 20))
     assert (past["due_prefix"], past["countdown"], past["tone"]) == ("Was due", "past bill", "past")
@@ -47,7 +48,7 @@ def test_amount_due_credit_and_flags():
     partial = widgets.amount_due({**GOLDEN, "arrears": -1000, "payable_within_due_date": 44570.25}, [], [])
     assert partial["carry"] == "Includes a credit of PKR\u00a01,000 from earlier bills"
     assert partial["label"] == "Amount due" and partial["status"] is None
-    assert w["trust"] == {"text": "1 number to check", "ok": False}
+    assert (w["trust"]["text"], w["trust"]["ok"]) == ("1 number to check", False)
     blank = widgets.amount_due({k: None for k in GOLDEN}, [], [])
     assert blank["amount"] == "Not shown" and blank["due"] is None and blank["late"] is None
 
@@ -93,3 +94,30 @@ def test_compare_tiles():
 def test_amounts_do_not_split_across_lines():
     w = widgets.amount_due(L1, [], [], today=date(2026, 7, 8))
     assert "PKR 47,850" not in w["late"] and "PKR 47,850" in w["late"]
+
+
+def test_check_list_and_part_questions():
+    items = widgets.check_list([{"name": "taxes_add_up", "ok": True}, {"name": "new_check", "ok": False}])
+    assert items == [{"label": "Tax lines add up to the tax total", "ok": True},
+                     {"label": "New check", "ok": False}]
+    split = widgets.money_split(GOLDEN)
+    qs = widgets.part_questions(split)
+    assert qs[0]["question"].startswith("Why is my energy charge PKR ")
+    assert all(q["label"] for q in qs)
+
+
+def test_amount_card_count_up_keeps_plain_text_and_checks_list():
+    w = widgets.amount_due(L1, [{"name": "taxes_add_up", "ok": True}], [], today=date(2026, 7, 8))
+    html = ui_theme.amount_card(w)
+    assert '<span class="sb-amt-txt">PKR 45,570</span>' in html
+    assert 'class="sb-count sb-count-k" aria-hidden="true" style="--to:45570;--from:10000"' in html
+    assert "<details class=\"sb-checks\">" in html and "Tax lines add up to the tax total" in html
+    assert ui_theme._count_up("Not shown") == "Not shown"
+    assert "sb-count-m" in ui_theme._count_up("PKR 1,234,567.50")
+
+
+def test_reading_card_is_announced_and_motion_respects_reduced_motion():
+    html = ui_theme.reading_card()
+    assert 'role="status"' in html and "about 20 to 60 seconds" in html
+    css = ui_theme.css()
+    assert css.index("@keyframes sb-rise") < css.index("prefers-reduced-motion: reduce")

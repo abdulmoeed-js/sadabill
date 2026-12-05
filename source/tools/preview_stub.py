@@ -10,12 +10,14 @@ import json
 import os
 import runpy
 import sys
+import time
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
 os.chdir(SOURCE)  # so .streamlit/config.toml and relative paths load as in a normal run
 sys.path.insert(0, str(SOURCE))
 
+from sadabill import answer as answer_mod  # noqa: E402
 from sadabill import extract as extract_mod  # noqa: E402
 from sadabill.checks import run_checks  # noqa: E402
 
@@ -27,11 +29,18 @@ HISTORY = [{"month": f"2025-{m:02d}" if m > 6 else f"2026-{m:02d}", "units": u}
 
 
 def fake_extract(image, **_kwargs):
+    time.sleep(float(os.environ.get("SADABILL_STUB_DELAY", "0")))  # e.g. 8 to see the reading card
     ext = extract_mod.Extraction(level1=dict(LEVEL1), history=HISTORY, other_facts=[], notes="",
                                  image_quality="good", raw={})
     ext.checks = [r.to_dict() for r in run_checks(ext.level1)]
     return ext
 
 
+def fake_answer(ext, question, **_kwargs):
+    return {"question": question, "answer": "Preview only: real answers need the API key. This box shows where "
+            "the answer to your question appears.", "calculations": []}
+
+
 extract_mod.extract_bill = fake_extract
+answer_mod.answer_question = fake_answer
 runpy.run_path(str(SOURCE / "app.py"), run_name="__main__")
