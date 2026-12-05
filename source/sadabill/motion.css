@@ -223,7 +223,7 @@
   .stTabs [role="tab"][aria-selected="true"] p { color: @white@; }
   .stTabs [role="tab"][aria-selected="true"]:hover { background: @forest_700@; }
   [data-baseweb="tab-panel"] > div { animation: sb-rise .4s cubic-bezier(.2,.8,.2,1) both; }
-  /* upload card: forest card, one big lime "Upload Your Bill" button, help text under it */
+  /* upload card: forest card, one big lime "Upload Bill" button, help text under it */
   .st-key-sb_upcard { position: relative; overflow: hidden; isolation: isolate; background: @forest_900@;
     border-radius: @radius_card@; padding: 22px 20px 16px; gap: 8px;
     animation: sb-rise .5s .1s cubic-bezier(.2,.8,.2,1) both; }
@@ -381,3 +381,46 @@
   @media (max-width: 640px) { .sb-w1 { padding: 22px 18px; } .sb-wcard { padding: 20px 16px; }
     .sb-mr p { margin-left: 0; } .sb-mr p.sb-mr-ur { margin-right: 0; }
     .sb-kf { gap: 12px; } .sb-kf-tile { padding: 14px 14px; } .sb-kf-v { font-size: 19px; } }
+  /* ==== phone layout from Abdul's mockup (5 Dec): calm white page, wordmark, two-way switch, one lime CTA,
+     plain help lines, text-style Tips and settings, lots of air. Desktop keeps the card layout. ==== */
+  @media (max-width: 640px) {
+    [data-testid="stAppViewContainer"] { background: @white@; }
+    [data-testid="stMainBlockContainer"] { padding-left: 20px; padding-right: 20px; }
+    /* header: mark beside a big wordmark, plain motto under it */
+    .sb-top, .sb-top-compact { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center;
+      column-gap: 12px; row-gap: 6px; margin: 8px 0 32px; }
+    .sb-top .sb-top-mark, .sb-top-compact .sb-top-mark { width: 48px; height: 48px; border-width: 0; box-shadow: none; }
+    .sb-top .sb-top-mark svg, .sb-top-compact .sb-top-mark svg { width: 26px; height: 26px; }
+    .sb-top .sb-top-name, .sb-top-compact .sb-top-name { font-size: 46px; margin: 0; }
+    .sb-top .sb-top-sub, .sb-top-compact .sb-top-sub { grid-column: 1 / -1; justify-self: center; font-size: 16px;
+      font-weight: 500; text-transform: none; letter-spacing: 0; color: @ink_600@; }
+    .sb-top-sub::before, .sb-top-sub::after { display: none; }
+    /* tabs: full-width two-way switch on a grey track; chosen side lime + bold (weight is the non-colour cue) */
+    .stTabs [role="tablist"] { background: @surface@; border: none; box-shadow: none; padding: 4px; gap: 4px;
+      border-radius: @radius_pill@; }
+    .stTabs [role="tab"] { min-height: 56px; }
+    .stTabs [role="tab"] p { font-size: 18px; font-weight: 500; color: @ink_600@; }
+    .stTabs [role="tab"][aria-selected="true"], .stTabs [role="tab"][aria-selected="true"]:hover { background: @lime_500@; }
+    .stTabs [role="tab"][aria-selected="true"] p { color: @forest_900@; font-weight: 700; }
+    [data-baseweb="tab-panel"] { padding-top: 28px; }
+    /* upload: no dark card, no dashed box, just the lime pill */
+    .st-key-sb_upcard { background: none; padding: 0; border-radius: 0; gap: 14px; overflow: visible; }
+    .st-key-sb_upcard::before, .st-key-sb_upcard::after { display: none; }
+    .st-key-sb_upload [data-testid="stFileUploaderDropzone"] { background: none; border: none; padding: 0; }
+    .st-key-sb_upload [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] {
+      min-height: 68px; box-shadow: 0 4px 14px rgba(79,127,37,.22); }
+    .st-key-sb_upload [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] p {
+      font-size: 22px; font-weight: 700; }
+    .sb-up-help { text-align: left; color: @ink_600@; font-size: 15px; line-height: 22px; padding: 0 8px; }
+    /* Tips and settings read as quiet text links, still 48px tall to tap */
+    .st-key-sb_tips [data-testid="stExpander"] details, .st-key-sb_settings [data-testid="stExpander"] details {
+      border: none; background: none; }
+    .st-key-sb_tips summary, .st-key-sb_settings summary { padding-left: 8px; }
+    .st-key-sb_tips summary p, .st-key-sb_settings summary p { font-size: 15px; font-weight: 600; color: @forest_900@; }
+    .st-key-sb_tips { margin-top: -8px; }
+    /* before a bill is chosen, the empty photo box is just a gap on a phone */
+    [data-testid="stElementContainer"]:has(.sb-pf--empty) { display: none; }
+    .st-key-sb_upcard:has([data-testid="stFileChip"]) .sb-up-help { display: none; }
+    .st-key-sb_explain { margin-top: 16px; }
+    .sb-footer { text-align: left; border-top: none; margin-top: 48px; padding: 0 8px; font-size: 14px; line-height: 21px; }
+  }

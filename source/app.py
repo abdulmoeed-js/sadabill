@@ -70,7 +70,7 @@ elif not has_key:
 def settings_panel() -> None:
     """Footer: one plain trust line, and a folded panel with larger text, privacy, setup and accessibility."""
     st.markdown(ui.footer_note(), unsafe_allow_html=True)
-    with st.expander("Display, privacy and about"):
+    with st.container(key="sb_settings"), st.expander("Display settings, privacy & about"):
         st.toggle("Larger text", key="large_text", help="Makes all text and buttons about 20% bigger.")
         rows = [ui.row("shield", "What we never read", "Names, addresses, CNIC, account, reference, consumer and "
                        "meter numbers"),
@@ -267,11 +267,11 @@ with tab_decode:
     upload_col, image_col = st.columns([1, 1])
     with upload_col:
         with st.container(key="sb_upcard"):
-            uploaded = st.file_uploader("Upload Your Bill", type=[s.strip(".") for s in IMAGE_SUFFIXES],
+            uploaded = st.file_uploader("Upload Bill", type=[s.strip(".") for s in IMAGE_SUFFIXES],
                                         key="sb_upload", label_visibility="collapsed")
             components.html(ui.upload_label_script(), height=0)
-            st.markdown('<p class="sb-up-help">JPG, PNG or WEBP · up to 20 MB<br>'
-                        'K-Electric, LESCO and IESCO bills</p>', unsafe_allow_html=True)
+            st.markdown('<p class="sb-up-help">20 MB per file<br>Formats: JPG, PNG, WEBP</p>',
+                        unsafe_allow_html=True)
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
@@ -320,7 +320,7 @@ with tab_decode:
     else:
         photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
     with upload_col:  # after Explain Bill, so the two main actions sit together
-        with st.expander("Tips for a clear photo"):
+        with st.container(key="sb_tips"), st.expander("Tips for a clear photo"):
             st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
 
 
