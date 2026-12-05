@@ -23,3 +23,11 @@ def test_bill_photo_has_zoom_cells_and_rules():
     assert html.count('class="sb-zc"') == ui_theme.ZOOM_GRID ** 2
     css = ui_theme.css()
     assert ".sb-zc:nth-child(25):hover) img { transform: scale(2.2); transform-origin: 90% 90%; }" in css
+
+
+def test_no_sidebar_and_footer_keeps_trust_facts():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
+    assert "st.sidebar" not in app and "settings_panel()" in app
+    note = ui_theme.footer_note()
+    assert "not affiliated" in note and "never stored" in note

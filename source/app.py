@@ -45,42 +45,44 @@ def show(value) -> str:
     return "Not shown" if value is None else str(value)
 
 
-# ---------- sidebar ----------
+# ---------- settings (no sidebar: display, privacy and setup live in a small panel at the foot of the page) ----------
 settings = None
+settings_error = None
 try:
     settings = get_settings()
 except ConfigError as exc:
-    st.sidebar.error(str(exc))
-
-with st.sidebar:
-    has_key = bool(settings and settings.has_api_key)
-    key_note = ("Ready" if has_key else "Not configured on this server") if PUBLIC else (
-        "Anthropic key found" if has_key else "Missing: add it to source/.env")
-    sidebar = [ui.section_label("Setup"),
-               ui.rows([ui.row("key", "Bill reader" if PUBLIC else "API key", key_note, dot=not has_key)])]
-    if settings:
-        sidebar.append(ui.rows([ui.row("cpu", "Models", f"Reads with {settings.extraction_model}; answers with "
-                                       f"{settings.answer_model}. All maths in Python.")]))
-    sidebar += [ui.section_label("Privacy"), ui.rows([
-        ui.row("shield", "What we never read", "Names, addresses, CNIC, account, reference, consumer and meter "
-               "numbers"),
-        ui.row("upload", "Where your image goes", "Sent to the Anthropic API for reading; not stored by this app"),
-    ]), ui.section_label("About"), ui.rows([
-        ui.row("info", "Independent", "Not affiliated with K-Electric, LESCO or IESCO. For disputes, contact your "
-               "utility or NEPRA"),
-    ])]
-    st.markdown("".join(sidebar), unsafe_allow_html=True)
-    if not has_key and not PUBLIC:
-        st.caption("Copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
-    st.markdown(ui.section_label("Display"), unsafe_allow_html=True)
-    large_text = st.toggle("Larger text", key="large_text", help="Makes all text and buttons about 20% bigger.")
-    with st.expander("Accessibility"):
-        st.write(a11y.ACCESSIBILITY_NOTE)
+    settings_error = str(exc)
+has_key = bool(settings and settings.has_api_key)
 
 if st.session_state.get("large_text"):
     st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
 st.markdown(ui.hero_compact(), unsafe_allow_html=True)
+if settings_error:
+    st.error(settings_error)
+elif not has_key:
+    st.warning("The bill reader isn't set up on this server yet." if PUBLIC else
+               "No Anthropic key: copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
+
+
+def settings_panel() -> None:
+    """Footer: one plain trust line, and a folded panel with larger text, privacy, setup and accessibility."""
+    st.markdown(ui.footer_note(), unsafe_allow_html=True)
+    with st.expander("Display, privacy and about"):
+        st.toggle("Larger text", key="large_text", help="Makes all text and buttons about 20% bigger.")
+        rows = [ui.row("shield", "What we never read", "Names, addresses, CNIC, account, reference, consumer and "
+                       "meter numbers"),
+                ui.row("upload", "Where your image goes", "Sent to the Anthropic API for reading; not stored by "
+                       "this app"),
+                ui.row("info", "Independent", "Not affiliated with K-Electric, LESCO or IESCO. For disputes, "
+                       "contact your utility or NEPRA")]
+        if settings and not PUBLIC:
+            rows.append(ui.row("cpu", "Models", f"Reads with {settings.extraction_model}; answers with "
+                               f"{settings.answer_model}. All maths in Python."))
+        st.markdown(ui.rows(rows), unsafe_allow_html=True)
+        st.markdown("**Accessibility**")
+        st.write(a11y.ACCESSIBILITY_NOTE)
+
 
 if not deploy.passcode_ok(st.session_state.get("passcode")):
     with st.form("passcode_form"):
@@ -92,6 +94,7 @@ if not deploy.passcode_ok(st.session_state.get("passcode")):
             if deploy.passcode_ok(entered):
                 st.rerun()
             st.error("That passcode didn't match. Check it and try again.")
+    settings_panel()
     st.stop()
 
 
@@ -412,3 +415,5 @@ if tab_batch is not None:
                 for path in (result.level1_path, result.level2_path):
                     st.download_button(f"Download {path.name}", path.read_bytes(), file_name=path.name, mime="text/csv")
                 st.dataframe(pd.read_csv(result.level2_path), hide_index=True, width="stretch")
+
+settings_panel()

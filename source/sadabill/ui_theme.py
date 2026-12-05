@@ -138,6 +138,12 @@ def hero_compact() -> str:
             '<span class="sb-top-sub">Your electricity bill, explained</span></header>')
 
 
+def footer_note() -> str:
+    """One quiet line at the foot of every page: the two trust facts a visitor needs, without a sidebar."""
+    return ('<p class="sb-footer">Independent: not affiliated with K-Electric, LESCO or IESCO. '
+            'Your bill photo is read, never stored, and we skip names and account numbers.</p>')
+
+
 def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int = 1200) -> str:
     """The bill photo as an inline image (data URI). st.image serves pictures from an in-memory media store
     on one server; on hosts with several instances (Vercel) the browser's request can land on another and
@@ -507,6 +513,8 @@ def css() -> str:
     background: rgba(255,255,255,0.12); color: {t['white']}; border-radius: {t['radius_pill']}; padding: 6px 12px; }}
   .sb-w1-status {{ background: {t['lime_500']}; color: {t['forest_900']}; margin: 0 8px 10px 0; }}
   .sb-photo {{ margin: 0 0 8px; }}
+  .sb-footer {{ font-size: 13px; line-height: 20px; color: {t['ink_600']}; margin: 32px 0 8px; text-align: center; }}
+  [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {{ display: none; }}
   .sb-photo img {{ width: 100%; height: auto; border-radius: 12px; display: block; }}
   .sb-photo figcaption {{ text-align: center; font-size: 14px; color: {t['ink_600']}; margin-top: 6px; }}
   .sb-w1-chip-warn {{ background: {t['warning_100']}; color: {t['warning_700']}; }}
