@@ -44,6 +44,67 @@ PART_QUESTIONS = {
 }
 
 
+# Short chips for the Ask section: label shown -> full question sent.
+STARTER_CHIPS = {
+    "Why so high?": "Why is my bill this amount?",
+    "Late fee?": "How much extra if I pay late?",
+    "Taxes?": "How much of my bill is taxes?",
+}
+
+
+def bridge(l1: dict) -> dict:
+    """The bill as a bridge (waterfall): energy + other charges + taxes - credits = this month's bill.
+
+    Uses the same split as money_split. If the parts don't reach the printed bill (within PKR 2), an
+    "Other adjustments" step closes the gap, so the picture always adds up to what the bill says."""
+    charges, taxes = l1.get("charges") or [], l1.get("taxes") or []
+    energy = sum(c["amount"] for c in charges if c["type"] == "energy" and c["amount"] is not None)
+    other = sum(c["amount"] for c in charges if c["type"] != "energy" and (c["amount"] or 0) > 0)
+    credits = -sum(c["amount"] for c in charges if (c["amount"] or 0) < 0)
+    tax = l1.get("total_taxes")
+    if tax is None and taxes:
+        tax = sum(t["amount"] for t in taxes if t["amount"] is not None)
+    if not charges and l1.get("total_charges") is not None:
+        energy, other = 0, l1["total_charges"]
+    steps = [("energy", "Power used", energy), ("other", "Fixed + other", other), ("tax", "Taxes", tax or 0),
+             ("credit", "Credit", -credits)]
+    steps = [(k, n, round(v, 2)) for k, n, v in steps if v and abs(v) > 0.005]
+    built = round(sum(v for _, _, v in steps), 2)
+    total = l1.get("current_bill")
+    if total is None:
+        total = built
+    gap = round(total - built, 2)
+    if abs(gap) > 2:
+        steps.append(("adjust", "Other adjustments", gap))
+    out = [{"kind": k, "label": n, "value": v, "text": ("+" if v > 0 else "\u2212") + f"{abs(v):,.0f}"}
+           for k, n, v in steps]
+    return {"steps": out, "total": total, "total_text": f"{total:,.0f}",
+            "total_label": "This month's bill"}
+
+
+def gauge(usage_w: dict) -> dict | None:
+    """Speedometer data: this month's units as a share of the home's own average (0 to 200%)."""
+    ratio = usage_w.get("ratio")
+    if ratio is None:
+        return None
+    pct = ratio * 100
+    if abs(pct - 100) < 5:
+        short = "About your normal"
+    else:
+        short = f"{abs(pct - 100):.0f}% {'above' if pct > 100 else 'below'} your normal"
+    return {"pct": max(0.0, min(200.0, pct)), "label": usage_w.get("compare") or "", "short": short,
+            "direction": usage_w.get("direction")}
+
+
+def late_bar(l1: dict) -> dict | None:
+    """On-time versus late amount, for the late-fee bar. None when there is no extra for paying late."""
+    within, after = l1.get("payable_within_due_date"), l1.get("payable_after_due_date")
+    if within is None or after is None or after <= within or within <= 0:
+        return None
+    return {"on_time": pkr(within), "late": pkr(after), "extra": pkr(round(after - within, 2)),
+            "pct": round(100 * within / after, 1)}
+
+
 def check_list(checks: list[dict]) -> list[dict]:
     """Each maths check as a plain sentence with its result, passed ones first kept in run order."""
     out = []
@@ -56,10 +117,11 @@ def check_list(checks: list[dict]) -> list[dict]:
 
 def part_questions(split: dict) -> list[dict]:
     """One question per part of the money split, worded with the part's amount."""
-    qs = [{"label": s["label"], "question": PART_QUESTIONS[s["kind"]].format(amount=s["amount"])}
+    names = {"energy": "Power used", "other": "Fixed + other", "tax": "Taxes"}  # same names as the bridge chart
+    qs = [{"label": names.get(s["kind"], s["label"]), "question": PART_QUESTIONS[s["kind"]].format(amount=s["amount"])}
           for s in split.get("segments", []) if s["kind"] in PART_QUESTIONS]
     if split.get("credit"):
-        qs.append({"label": "Credits", "question": PART_QUESTIONS["credit"].format(amount=split["credit"])})
+        qs.append({"label": "Credit", "question": PART_QUESTIONS["credit"].format(amount=split["credit"])})
     return qs
 
 
@@ -160,6 +222,7 @@ def usage(l1: dict, history: list[dict]) -> dict:
     if h.get("available") and units is not None and h.get("current_vs_average_pct") is not None:
         p = h["current_vs_average_pct"]
         avg = h["average_units_previous_months"]
+        out["ratio"] = (units / avg) if avg else None
         if abs(p) < 5:
             out["compare"], out["direction"] = f"About your usual (average {avg:,.0f} units)", "same"
         else:
