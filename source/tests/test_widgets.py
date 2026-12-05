@@ -17,12 +17,36 @@ def test_amount_due_countdown_and_late_price():
     assert w["late"] == "After the due date: PKR\u00a047,850 (+PKR\u00a02,280)"
     assert w["trust"] == {"text": "Maths checked 4/4", "ok": True}
     assert widgets.amount_due(L1, [], [], today=date(2026, 7, 12))["tone"] == "soon"
-    assert widgets.amount_due(L1, [], [], today=date(2026, 7, 20))["countdown"] == "Due date has passed"
+    past = widgets.amount_due(L1, [], [], today=date(2026, 7, 20))
+    assert (past["due_prefix"], past["countdown"], past["tone"]) == ("Was due", "past bill", "past")
+    assert past["label"] == "Amount due" and past["amount"] == "PKR 45,570"
+
+
+def test_credit_covering_the_bill_leads_with_this_months_charges():
+    # KESC_0004 prints PKR 0 payable: a PKR 91,877.02 credit covers this month's PKR 45,570.25.
+    w = widgets.amount_due(GOLDEN, [], [], today=date(2026, 12, 5))
+    assert w["label"] == "This month's bill" and w["amount"] == "PKR 45,570.25"
+    assert w["status"] == "Nothing to pay"
+    assert w["carry"] == ("Your credit of PKR\u00a091,877.02 from earlier bills covers it, "
+                          "leaving PKR\u00a046,306.77 credit")
+    assert (w["due_prefix"], w["countdown"], w["tone"], w["late"]) == ("Due date", None, "covered", None)
+
+
+def test_amount_card_html_uses_label_status_and_prefix():
+    from sadabill import ui_theme
+    html = ui_theme.amount_card(widgets.amount_due(GOLDEN, [], [], today=date(2026, 12, 5)))
+    assert "This month&#x27;s bill" in html and "Nothing to pay" in html and "Pay by" not in html
+    assert "PKR 0" not in html
+    old = ui_theme.amount_card(widgets.amount_due(L1, [], [], today=date(2026, 12, 5)))
+    assert "Was due" in old and "Pay by" not in old and "has passed" not in old
 
 
 def test_amount_due_credit_and_flags():
     w = widgets.amount_due(GOLDEN, [], [{"message": "x"}], today=date(2026, 7, 1))
-    assert w["carry"] == "Includes a credit of PKR\u00a091,877.02 from earlier bills"
+    assert w["carry"].startswith("Your credit of PKR\u00a091,877.02 from earlier bills covers it")
+    partial = widgets.amount_due({**GOLDEN, "arrears": -1000, "payable_within_due_date": 44570.25}, [], [])
+    assert partial["carry"] == "Includes a credit of PKR\u00a01,000 from earlier bills"
+    assert partial["label"] == "Amount due" and partial["status"] is None
     assert w["trust"] == {"text": "1 number to check", "ok": False}
     blank = widgets.amount_due({k: None for k in GOLDEN}, [], [])
     assert blank["amount"] == "Not shown" and blank["due"] is None and blank["late"] is None

@@ -24,6 +24,17 @@ def test_spoken_summary_reads_money_as_rupees():
     assert "You used 250 units, 20% above" in text and "PKR" not in text
 
 
+def test_spoken_summary_for_a_bill_covered_by_credit():
+    import json
+    from datetime import date
+    from pathlib import Path
+    from sadabill import widgets
+    golden = json.loads((Path(__file__).parent / "golden" / "KESC_0004.json").read_text())
+    text = a11y.spoken_summary(widgets.amount_due(golden, [], [], today=date(2026, 12, 5)))
+    assert text.startswith("This month's bill: rupees 45,570.25. Nothing to pay. Due date 13 Jul 2026.")
+    assert "PKR" not in text
+
+
 def test_read_aloud_escapes_text():
     html = a11y.read_aloud_html('</script><b>"x"</b>', label="Read <aloud>")
     assert html.count("</script>") == 1 and "\\u003c/script\\u003e" in html

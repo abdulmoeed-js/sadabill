@@ -42,9 +42,11 @@ def chart_label(bars: list[dict]) -> str:
 
 def spoken_summary(amount: dict, usage: dict | None = None) -> str:
     """One short paragraph for read-aloud and for the screen-reader announcement after a bill is read."""
-    out = [f"Amount due: {amount.get('amount') or 'not shown'}."]
+    out = [f"{amount.get('label') or 'Amount due'}: {amount.get('amount') or 'not shown'}."]
+    if amount.get("status"):
+        out.append(amount["status"] + ".")
     if amount.get("due"):
-        due = f"Pay by {amount['due']}"
+        due = f"{amount.get('due_prefix') or 'Pay by'} {amount['due']}"
         if amount.get("countdown"):
             due += f", {amount['countdown'].lower()}"
         out.append(due + ".")

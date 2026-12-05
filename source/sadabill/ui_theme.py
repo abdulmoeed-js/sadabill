@@ -136,11 +136,32 @@ def hero_compact() -> str:
             '<span class="sb-top-sub">Your electricity bill, explained</span></header>')
 
 
+def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int = 1200) -> str:
+    """The bill photo as an inline image (data URI). st.image serves pictures from an in-memory media store
+    on one server; on hosts with several instances (Vercel) the browser's request can land on another and
+    the picture breaks. Inlining it travels with the page, so it always shows."""
+    import base64
+    import io
+
+    img = pil_image.convert("RGB")
+    if img.width > max_width:
+        img = img.resize((max_width, round(img.height * max_width / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=80, optimize=True)
+    src = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    cap = f"<figcaption>{escape(caption)}</figcaption>" if caption else ""
+    return f'<figure class="sb-photo"><img src="{src}" alt="{escape(alt)}">{cap}</figure>'
+
+
 def amount_card(w: dict) -> str:
     """Widget 1: amount due, due date with countdown, late price, carry-over, and the maths-check chip."""
-    tone = {"soon": " sb-w1-soon", "past": " sb-w1-past"}.get(w["tone"], "")
-    due = (f'<div class="sb-w1-due">{icon("clock", 18)}<span>Pay by <strong>{escape(w["due"])}</strong>'
+    tone = {"soon": " sb-w1-soon", "past": " sb-w1-past", "covered": " sb-w1-past"}.get(w["tone"], "")
+    prefix = w.get("due_prefix", "Pay by")
+    due = (f'<div class="sb-w1-due">{icon("clock", 18)}<span>{escape(prefix)} <strong>{escape(w["due"])}</strong>'
            f'{" · " + escape(w["countdown"]) if w["countdown"] else ""}</span></div>') if w["due"] else ""
+    label = w.get("label", "Amount due")
+    status = (f'<span class="sb-w1-chip sb-w1-status">{icon("check", 16)}{escape(w["status"])}</span>'
+              if w.get("status") else "")
     lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>' for x in (w["late"], w["carry"]) if x)
     chip = ""
     if w["trust"]:
@@ -148,10 +169,11 @@ def amount_card(w: dict) -> str:
         chip = (f'<span class="{cls}">{icon("check" if w["trust"]["ok"] else "alert", 16)}'
                 f'{escape(w["trust"]["text"])}</span>')
     ctx = f'<span class="sb-w1-ctx">{escape(w["context"])}</span>' if w["context"] else ""
-    return (f'<section class="sb-w1{tone}" aria-label="Amount due: {escape(w["amount"])}">'
-            f'<div class="sb-w1-head"><span class="sb-w1-label">Amount due</span>{ctx}</div>'
+    aria = f'{label}: {w["amount"]}' + (f'. {w["status"]}' if w.get("status") else "")
+    return (f'<section class="sb-w1{tone}" aria-label="{escape(aria)}">'
+            f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}</span>{ctx}</div>'
             f'<div class="sb-w1-amount" role="heading" aria-level="2">{escape(w["amount"])}</div>'
-            f'{due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
+            f'{status}{due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
 
 
 def split_card(w: dict) -> str:
@@ -395,6 +417,10 @@ def css() -> str:
   .sb-w1-foot {{ margin-top: 12px; }}
   .sb-w1-chip {{ display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600;
     background: rgba(255,255,255,0.12); color: {t['white']}; border-radius: {t['radius_pill']}; padding: 6px 12px; }}
+  .sb-w1-status {{ background: {t['lime_500']}; color: {t['forest_900']}; margin: 0 8px 10px 0; }}
+  .sb-photo {{ margin: 0 0 8px; }}
+  .sb-photo img {{ width: 100%; height: auto; border-radius: 12px; display: block; }}
+  .sb-photo figcaption {{ text-align: center; font-size: 14px; color: {t['ink_600']}; margin-top: 6px; }}
   .sb-w1-chip-warn {{ background: {t['warning_100']}; color: {t['warning_700']}; }}
   .sb-wcard {{ background: {t['surface']}; border-radius: {t['radius_card']}; padding: 20px; margin: 0 0 12px; }}
   .sb-wcard-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
