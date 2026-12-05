@@ -169,7 +169,11 @@
   .sb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .st-key-sb_explain button { min-height: 60px; padding: 0 28px; box-shadow: 0 4px 14px rgba(79,127,37,.22); }
   .st-key-sb_explain button p { font-size: 19px; font-weight: 700; letter-spacing: .1px; }
-  .st-key-sb_explain button [data-testid="stIconMaterial"] { font-size: 24px; }
+  /* the same receipt drawing as the header mark (Streamlit buttons only take Material icons) */
+  .st-key-sb_explain button > div { display: inline-flex; align-items: center; gap: 10px; }
+  .st-key-sb_explain button > div::before { content: ""; width: 26px; height: 26px; flex: none; background: @forest_900@;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2h12v20l-3-2-3 2-3-2-3 2z'/%3E%3Cpath d='M9 7h6'/%3E%3Cpath d='M9 11h6'/%3E%3Cpath d='M9 15h4'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2h12v20l-3-2-3 2-3-2-3 2z'/%3E%3Cpath d='M9 7h6'/%3E%3Cpath d='M9 11h6'/%3E%3Cpath d='M9 15h4'/%3E%3C/svg%3E") center / contain no-repeat; }
   .sb-mr summary:hover .sb-mr-name { text-decoration: underline; text-underline-offset: 3px; }
   [class*="st-key-sb_chips"] [role="radiogroup"] { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
   [class*="st-key-sb_chips"] button { background: @lime_100@; border-color: transparent; color: @forest_900@; }
@@ -303,20 +307,18 @@
   .sb-sechead > span:first-child { display: inline-flex; align-items: center; gap: 8px; color: @forest_900@; font-weight: 700; }
   .sb-sechead > span:first-child::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: @lime_500@;
     box-shadow: 0 0 0 3px @lime_100@; }
+  /* accent colours carry one meaning each: lime = money, forest = usage, amber = cost of paying late */
   .sb-wc-split { background: @white@; border: 1.5px solid @line@; border-top: 5px solid @lime_500@; }
   .sb-wc-gauge { background: @white@; border: 1.5px solid @line@; border-top: 5px solid @forest_900@; }
   .sb-wc-late { background: @warning_100@; border-top: 5px solid @warning_700@; }
-  .sb-wc-usage { border-top: 5px solid @lime_700@; }
+  .sb-wc-usage { border-top: 5px solid @forest_900@; }
   .sb-ctgrid .sb-ct:nth-child(1) { border-top: 5px solid @lime_500@; } .sb-ctgrid .sb-ct:nth-child(2) { border-top: 5px solid @forest_900@; }
-  .sb-ctgrid .sb-ct:nth-child(3) { border-top: 5px solid @warning_700@; }
+  .sb-ctgrid .sb-ct:nth-child(3) { border-top: 5px solid @lime_500@; }
   [data-testid="stExpander"] details { border-color: #CFE8B6; background: @white@; }
   [data-testid="stExpander"] summary:hover { background: @lime_100@; }
   [data-testid="stExpander"] details[open] > div { animation: sb-rise .3s ease both; }
-  /* ask: one small pill under the results that opens the chips and the box */
+  /* ask: folded like the other secondary sections (white, lime border), its title in forest */
   [class*="st-key-sb_askwrap"] { animation: sb-rise .5s .45s cubic-bezier(.2,.8,.2,1) both; }
-  [class*="st-key-sb_askwrap"] [data-testid="stExpander"] details:not([open]) { width: fit-content; border: none;
-    background: @lime_100@; border-radius: @radius_pill@; }
-  [class*="st-key-sb_askwrap"] [data-testid="stExpander"] details:not([open]) summary { padding: 0 20px; }
   [class*="st-key-sb_askwrap"] summary p, [class*="st-key-sb_askwrap"] summary [data-testid="stIconMaterial"] {
     color: @forest_900@; font-weight: 700; }
   .sb-answer { border-left: 5px solid @lime_500@; }
@@ -348,3 +350,11 @@
   .sb-kf-bar b { background: @danger_500@; border-radius: 0 6px 6px 0; min-width: 6px; }
   @media (max-width: 380px) { .sb-kf { grid-template-columns: 1fr; } }
   [data-testid="stElementContainer"]:has(> iframe[data-testid="stIFrame"]) { overflow: visible; }
+  /* compact brand header once past the passcode gate, so the upload and results start higher */
+  .sb-top-compact { margin-bottom: 14px; }
+  .sb-top-compact .sb-top-mark { width: 56px; height: 56px; border-width: 4px; }
+  .sb-top-compact .sb-top-mark svg { width: 30px; height: 30px; }
+  .sb-top-compact .sb-top-name { font-size: 30px; margin: 8px 0 2px; }
+  .sb-top-compact .sb-top-sub { font-size: 12px; }
+  @media (max-width: 640px) { .sb-top-compact .sb-top-mark { width: 48px; height: 48px; }
+    .sb-top-compact .sb-top-mark svg { width: 26px; height: 26px; } .sb-top-compact .sb-top-name { font-size: 26px; } }

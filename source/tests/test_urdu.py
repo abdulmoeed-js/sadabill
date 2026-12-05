@@ -47,3 +47,14 @@ def test_listen_buttons_check_for_an_urdu_voice():
     html = a11y.listen_buttons_html("Amount due: rupees 9,000.", key_facts_ur({"due_date": "2026-07-13"}))
     assert "startsWith('ur')" in html and json.dumps(a11y.NO_URDU_VOICE) in html
     assert 'aria-label="Listen in Urdu' in html and "frameElement" in html
+
+
+def test_critique_fixes():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
+    assert "receipt_long" not in app and "sb-top-compact" in ui_theme.hero_compact(compact=True)
+    assert "sb-top-compact" not in ui_theme.hero_compact()
+    assert app.index('if st.button("Explain Bill"') < app.index('st.expander("Tips for a clear photo")')
+    assert app.index('st.expander("Ask a question"') < app.index('key=f"sb_parts_{key}"')
+    css = ui_theme.css()
+    assert "lime = money, forest = usage, amber = cost of paying late" in css

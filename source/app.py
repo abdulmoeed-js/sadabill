@@ -58,7 +58,8 @@ has_key = bool(settings and settings.has_api_key)
 if st.session_state.get("large_text"):
     st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
-st.markdown(ui.hero_compact(), unsafe_allow_html=True)
+st.markdown(ui.hero_compact(compact=deploy.passcode_ok(st.session_state.get("passcode"))),
+            unsafe_allow_html=True)
 if settings_error:
     st.error(settings_error)
 elif not has_key:
@@ -150,15 +151,9 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
-    split = widgets.money_split(l1)
     left, right = st.columns([3, 2], gap="small")
     with left:
         st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
-        parts = widgets.part_questions(split) if key else []
-        if parts:
-            by_label = {p["label"]: p["question"] for p in parts}
-            st.pills("Ask about a part", list(by_label), key=f"sb_parts_{key}",
-                     on_change=_ask_about_part, args=(key, by_label))
     with right:
         # The late amount now has its own tile in the amount card, so the separate late-fee card is gone.
         st.markdown(ui.gauge_card(usage, widgets.gauge(usage)), unsafe_allow_html=True)
@@ -247,6 +242,11 @@ def render_qa(ext: Extraction, key: str) -> None:
         with st.expander("Ask a question", icon=":material/forum:"):
             st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}",
                      label_visibility="collapsed", on_change=_ask_chip, args=(key,))
+            parts = widgets.part_questions(widgets.money_split(ext.level1))
+            if parts:
+                by_label = {p["label"]: p["question"] for p in parts}
+                st.pills("Ask about a part of the bill", list(by_label), key=f"sb_parts_{key}",
+                         on_change=_ask_about_part, args=(key, by_label))
             typed = st.text_input("Your question", key=f"question_{key}",
                                   placeholder="Or type your own question", label_visibility="collapsed")
             if st.button("Ask", type="primary", key=f"ask_{key}") and typed.strip():
@@ -272,8 +272,6 @@ with tab_decode:
             components.html(ui.upload_label_script(), height=0)
             st.markdown('<p class="sb-up-help">JPG, PNG or WEBP · up to 20 MB<br>'
                         'K-Electric, LESCO and IESCO bills</p>', unsafe_allow_html=True)
-        with st.expander("Tips for a clear photo"):
-            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
@@ -305,8 +303,7 @@ with tab_decode:
                 if image.looks_blurry:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
-                if st.button("Explain Bill", key="sb_explain", type="primary", icon=":material/receipt_long:",
-                             width="stretch"):
+                if st.button("Explain Bill", key="sb_explain", type="primary", width="stretch"):
                     waiting = st.empty()
                     waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
                     try:
@@ -322,6 +319,9 @@ with tab_decode:
                 render_full_details(ext)
     else:
         photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
+    with upload_col:  # after Explain Bill, so the two main actions sit together
+        with st.expander("Tips for a clear photo"):
+            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
 
 
 # ---------- compare tab ----------

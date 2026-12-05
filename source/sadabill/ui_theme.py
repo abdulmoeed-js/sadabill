@@ -132,9 +132,11 @@ def section_label(text: str, aside: str | None = None) -> str:
     return (f'<div class="sb-sechead"><span role="heading" aria-level="3">{escape(text)}</span>{right}</div>')
 
 
-def hero_compact(motto: str = "Explaining Utility Bills") -> str:
-    """Centred brand block: a large receipt mark, the SadaBill name, and the motto in smaller type below."""
-    return ('<header class="sb-top">'
+def hero_compact(motto: str = "Explaining Utility Bills", compact: bool = False) -> str:
+    """Centred brand block: a receipt mark, the SadaBill name, and the motto in smaller type below.
+
+    Large on the passcode gate (the first impression); compact on the app pages so the work starts higher."""
+    return (f'<header class="sb-top{" sb-top-compact" if compact else ""}">'
             f'<span class="sb-top-mark" aria-hidden="true">{icon("receipt", 44, TOKENS["forest_900"])}</span>'
             '<div class="sb-top-name" role="heading" aria-level="1">SadaBill</div>'
             f'<p class="sb-top-sub">{escape(motto)}</p></header>')
