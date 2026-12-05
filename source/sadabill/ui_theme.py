@@ -272,8 +272,12 @@ def reading_card(title: str = "Reading your bill", estimate: str = "about 20 to 
             f'<div class="sb-skel" aria-hidden="true">{sk}</div></section>')
 
 
-def amount_card(w: dict, show_late: bool = True) -> str:
-    """Widget 1: amount due, due date with countdown, late price, carry-over, and the maths-check chip."""
+def amount_card(w: dict, show_late: bool = True, facts: dict | None = None) -> str:
+    """Widget 1: amount due, due date with countdown, late price, carry-over, and the maths-check chip.
+
+    With facts (widgets.key_facts) the due date and the late amount become their own two tiles under the
+    amount, so the three facts that decide action (amount, due date, amount after it) each get a widget."""
+    from .urdu import LABEL_WITHIN
     tone = {"soon": " sb-w1-soon", "past": " sb-w1-past", "covered": " sb-w1-past"}.get(w["tone"], "")
     prefix = w.get("due_prefix", "Pay by")
     due_icon = "alert" if w["tone"] == "soon" else "clock"
@@ -282,16 +286,38 @@ def amount_card(w: dict, show_late: bool = True) -> str:
     label = w.get("label", "Amount due")
     status = (f'<span class="sb-w1-chip sb-w1-status">{icon("check", 16)}{escape(w["status"])}</span>'
               if w.get("status") else "")
-    lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>'
-                    for x in ((w["late"] if show_late else None), w["carry"]) if x)
+    late_line = None if facts else (w["late"] if show_late else None)
+    lines = "".join(f'<div class="sb-w1-line">{escape(x)}</div>' for x in (late_line, w["carry"]) if x)
     chip = _checks(w["trust"]) if w["trust"] else ""
     ctx = f'<span class="sb-w1-ctx">{escape(w["context"])}</span>' if w["context"] else ""
     aria = f'{label}: {w["amount"]}' + (f'. {w["status"]}' if w.get("status") else "")
     deco = f'<span class="sb-w1-deco" aria-hidden="true">{icon("receipt", 180)}</span>'
+    ur = (f'<span class="sb-w1-ur" lang="ur" dir="rtl">{escape(LABEL_WITHIN)}</span>'
+          if facts and w["tone"] != "covered" else "")
     return (f'<section class="sb-w1{tone}" aria-label="{escape(aria)}">{deco}'
-            f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}</span>{ctx}</div>'
+            f'<div class="sb-w1-head"><span class="sb-w1-label">{escape(label)}{ur}</span>{ctx}</div>'
             f'<div class="sb-w1-amount" role="heading" aria-level="2">{_count_up(w["amount"])}</div>'
-            f'{status}{due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
+            f'{status}{key_fact_tiles(facts) if facts else due}{lines}<div class="sb-w1-foot">{chip}</div></section>')
+
+
+def key_fact_tiles(f: dict) -> str:
+    """Two tiles inside the amount card: the due date, and what the bill becomes after it."""
+    from .urdu import LABEL_AFTER, LABEL_DUE
+    tone = {"soon": " sb-kf-soon", "past": " sb-kf-past", "covered": " sb-kf-past"}.get(f.get("tone") or "", "")
+    due = (f'<div class="sb-kf-tile sb-kf-due{tone}" role="group" aria-label="Due date: {escape(f["due"] or "not shown")}">'
+           f'<div class="sb-kf-k">{icon("calendar", 18)}<span>Due date</span></div>'
+           f'<div class="sb-kf-ur" lang="ur" dir="rtl">{escape(LABEL_DUE)}</div>'
+           f'<div class="sb-kf-v">{escape(f["due"] or "Not shown")}</div>'
+           + (f'<div class="sb-kf-sub">{escape(f["countdown"])}</div>' if f.get("countdown") else "") + '</div>')
+    bar = (f'<div class="sb-kf-bar" aria-hidden="true"><i style="flex:{f["pct"]}"></i>'
+           f'<b style="flex:{100 - f["pct"]:.1f}"></b></div>') if f.get("pct") else ""
+    after = (f'<div class="sb-kf-tile sb-kf-after" role="group" aria-label="After the due date: '
+             f'{escape(f["after"] or "not shown")}">'
+             f'<div class="sb-kf-k">{icon("alert", 18)}<span>After due date</span></div>'
+             f'<div class="sb-kf-ur" lang="ur" dir="rtl">{escape(LABEL_AFTER)}</div>'
+             f'<div class="sb-kf-v">{escape(f["after"] or "Not shown")}</div>'
+             + (f'<div class="sb-kf-sub">{escape(f["extra"])}</div>' if f.get("extra") else "") + f'{bar}</div>')
+    return f'<div class="sb-kf">{due}{after}</div>'
 
 
 BRIDGE_FILL = {"energy": TOKENS["forest_900"], "other": TOKENS["lime_700"], "tax": TOKENS["warning_700"],

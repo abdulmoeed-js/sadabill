@@ -27,6 +27,7 @@ from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
 from sadabill import widgets
 from sadabill.ui_theme import css
+from sadabill.urdu import key_facts_ur
 from sadabill.validate import validate_outputs
 from sadabill.presentation import nice_date, pkr
 
@@ -144,8 +145,8 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
         st.markdown(a11y.announce_html("Bill read. " + summary + " Details follow."), unsafe_allow_html=True)
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
-    st.markdown(ui.amount_card(amount, show_late=widgets.late_bar(l1) is None), unsafe_allow_html=True)
-    components.html(a11y.read_aloud_html(summary, label="Read the summary aloud"), height=52)
+    st.markdown(ui.amount_card(amount, facts=widgets.key_facts(l1, amount)), unsafe_allow_html=True)
+    components.html(a11y.listen_buttons_html(summary, key_facts_ur(l1)), height=52)
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
@@ -159,8 +160,8 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
             st.pills("Ask about a part", list(by_label), key=f"sb_parts_{key}",
                      on_change=_ask_about_part, args=(key, by_label))
     with right:
-        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)) + ui.late_card(widgets.late_bar(l1)),
-                    unsafe_allow_html=True)
+        # The late amount now has its own tile in the amount card, so the separate late-fee card is gone.
+        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)), unsafe_allow_html=True)
 
 
 def _ask_about_part(key: str, by_label: dict) -> None:

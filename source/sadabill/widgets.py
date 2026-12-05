@@ -105,6 +105,19 @@ def late_bar(l1: dict) -> dict | None:
             "pct": round(100 * within / after, 1)}
 
 
+def key_facts(l1: dict, w: dict) -> dict:
+    """The two tiles under the amount: due date (with countdown) and the amount after the due date.
+
+    w is amount_due()'s result, so the countdown and tone match the amount card."""
+    within, after = l1.get("payable_within_due_date"), l1.get("payable_after_due_date")
+    extra = round(after - within, 2) if within is not None and after is not None and after > within else None
+    late = late_bar(l1)
+    return {"due": w.get("due"), "countdown": w.get("countdown"), "tone": w.get("tone"),
+            "after": pkr(after) if after is not None else None,
+            "extra": f"+{pkr(extra)} if paid late" if extra else None,
+            "pct": late["pct"] if late else None}
+
+
 def check_list(checks: list[dict]) -> list[dict]:
     """Each maths check as a plain sentence with its result, passed ones first kept in run order."""
     out = []

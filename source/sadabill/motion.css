@@ -326,3 +326,25 @@
   .st-key-sb_upload button[data-testid="stBaseButton-borderlessIcon"] { display: none; }
   .sb-rcard .sb-wcard-head { flex-wrap: wrap; }
   .sb-rcard .sb-wcard-head > span:first-child { white-space: nowrap; }
+  /* ==== the three key facts: amount (hero), due date and amount after it (tiles) ==== */
+  .sb-w1-ur { font-family: 'Noto Nastaliq Urdu', serif; font-size: 14px; line-height: 1.6; color: #D9EFC6;
+    margin-left: 10px; }
+  .sb-kf { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 6px; }
+  .sb-kf-tile { border-radius: @radius_action@; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;
+    min-width: 0; animation: sb-pop .45s cubic-bezier(.2,.8,.2,1) both; }
+  .sb-kf-due { background: @lime_500@; color: @forest_900@; animation-delay: .35s; }
+  .sb-kf-after { background: @warning_100@; color: @ink_900@; animation-delay: .5s; }
+  .sb-kf-soon.sb-kf-due { background: @warning_100@; color: @warning_700@; }
+  .sb-kf-past.sb-kf-due { background: @chip@; color: @ink_600@; }
+  .sb-kf-k { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+  .sb-kf-after .sb-kf-k { color: @warning_700@; }
+  .sb-kf-ur { font-family: 'Noto Nastaliq Urdu', serif; font-size: 13px; line-height: 1.9; text-align: left; opacity: .9; }
+  .sb-kf-v { font-size: 20px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; }
+  .sb-kf-sub { font-size: 13px; font-weight: 600; }
+  .sb-kf-after .sb-kf-sub { color: @warning_700@; }
+  .sb-kf-bar { display: flex; gap: 2px; height: 8px; margin-top: 6px; }
+  .sb-kf-bar i { background: @forest_900@; border-radius: 6px 0 0 6px; transform-origin: left;
+    animation: sb-fillx .6s .7s ease-out both; }
+  .sb-kf-bar b { background: @danger_500@; border-radius: 0 6px 6px 0; min-width: 6px; }
+  @media (max-width: 380px) { .sb-kf { grid-template-columns: 1fr; } }
+  [data-testid="stElementContainer"]:has(> iframe[data-testid="stIFrame"]) { overflow: visible; }
