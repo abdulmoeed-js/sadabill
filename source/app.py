@@ -211,10 +211,6 @@ def render_full_details(ext: Extraction) -> None:
             ui.row("gauge", "Meter read on", value=nice_date(l1.get("reading_date"))),
             ui.row("calendar", "Bill issued on", value=nice_date(l1.get("issue_date"))),
         ]), unsafe_allow_html=True)
-        st.markdown(ui.section_label("Level 1 JSON"), unsafe_allow_html=True)
-        # Own <pre> rather than st.code: a scrollable region must be reachable by keyboard (WCAG 2.1.1).
-        st.markdown(f'<pre class="sb-json" tabindex="0" role="region" aria-label="Level 1 JSON">'
-                    f'{escape(json.dumps(l1, indent=2, ensure_ascii=False))}</pre>', unsafe_allow_html=True)
         if ext.notes:
             st.caption(f"Reader's notes: {ext.notes}")
 
@@ -285,7 +281,7 @@ with tab_decode:
                 if image.looks_blurry:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
-                if st.button("Read this bill", type="primary", width="stretch"):
+                if st.button("Explain Bill", key="sb_explain", type="primary", icon=":material/bolt:", width="stretch"):
                     waiting = st.empty()
                     waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
                     try:

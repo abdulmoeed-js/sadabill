@@ -169,6 +169,9 @@
   details.sb-lang:not([open]) .sb-lang-en-pill, details.sb-lang[open] .sb-lang-ur-pill { background: @forest_900@; color: @white@; }
   details.sb-lang summary:focus-visible { outline: 3px solid @forest_900@; outline-offset: 4px; border-radius: 999px; }
   .sb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .st-key-sb_explain button { min-height: 60px; padding: 0 28px; box-shadow: 0 4px 14px rgba(79,127,37,.22); }
+  .st-key-sb_explain button p { font-size: 19px; font-weight: 700; letter-spacing: .1px; }
+  .st-key-sb_explain button [data-testid="stIconMaterial"] { font-size: 24px; }
   .sb-mr summary:hover .sb-mr-name { text-decoration: underline; text-underline-offset: 3px; }
   [class*="st-key-sb_chips"] [role="radiogroup"] { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
   [class*="st-key-sb_chips"] button { background: @lime_100@; border-color: transparent; color: @forest_900@; }

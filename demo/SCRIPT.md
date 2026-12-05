@@ -8,7 +8,7 @@ and records it with on-screen captions; you can also follow the same shot list b
 1. Put the training bills in `data/train/bills/` and your key in `source/.env`.
 2. One-time: `pip install playwright` then `playwright install chromium`.
 3. Terminal 1: `cd source && streamlit run app.py`
-4. Warm the cache once: in the app, upload the bill you'll demo and press **Read this bill**. The recording
+4. Warm the cache once: in the app, upload the bill you'll demo and press **Explain Bill**. The recording
    then skips the 20 to 60 second read, which keeps the video well under 3 minutes.
 5. Terminal 2, from the repo root:
    `python demo/record_demo.py --bill data/train/bills/KESC_0008.png --bill2 data/train/bills/KESC_0004.png`
@@ -21,7 +21,7 @@ and records it with on-screen captions; you can also follow the same shot list b
 | Time | Screen | Caption / voice-over |
 | --- | --- | --- |
 | 0:00 | Start screen | SadaBill: upload an electricity bill and understand every rupee |
-| 0:05 | Upload a training bill, press Read this bill | Claude reads the bill; all maths is done in Python |
+| 0:05 | Upload a training bill, press Explain Bill | Claude reads the bill; all maths is done in Python |
 | 0:15 | Amount due widget | Amount due, the due date and what paying late costs |
 | 0:20 | Money split and usage widgets | Where the money goes, and your usage against your own normal |
 | 0:30 | Ask: why this amount | Why is my bill this amount? |
