@@ -27,10 +27,11 @@ from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
 from sadabill import widgets
 from sadabill.ui_theme import css
+from sadabill.urdu import key_facts_ur
 from sadabill.validate import validate_outputs
 from sadabill.presentation import nice_date, pkr
 
-st.set_page_config(page_title="SadaBill: electricity bill decoder", page_icon="⚡", layout="wide")
+st.set_page_config(page_title="SadaBill: electricity bill decoder", page_icon="🧾", layout="wide")
 st.markdown(css(), unsafe_allow_html=True)
 try:
     deploy.load_secrets_into_env(st.secrets)
@@ -57,7 +58,8 @@ has_key = bool(settings and settings.has_api_key)
 if st.session_state.get("large_text"):
     st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
-st.markdown(ui.hero_compact(), unsafe_allow_html=True)
+st.markdown(ui.hero_compact(compact=deploy.passcode_ok(st.session_state.get("passcode"))),
+            unsafe_allow_html=True)
 if settings_error:
     st.error(settings_error)
 elif not has_key:
@@ -85,11 +87,13 @@ def settings_panel() -> None:
 
 
 if not deploy.passcode_ok(st.session_state.get("passcode")):
-    with st.form("passcode_form"):
+    with st.form("passcode_form", border=False):
         st.markdown("### Enter the passcode")
         st.caption("This shared demo is invite-only. Ask the person who sent you the link for the passcode.")
         entered = st.text_input("Passcode", type="password")
-        if st.form_submit_button("Open SadaBill", type="primary"):
+        # Streamlit's own "Press Enter to submit form" hint is hidden by CSS and replaced by this line.
+        st.markdown('<p class="sb-gate-hint">Press <strong>Enter SadaBill</strong> below</p>', unsafe_allow_html=True)
+        if st.form_submit_button("Enter SadaBill", type="primary", width="stretch"):
             st.session_state["passcode"] = entered
             if deploy.passcode_ok(entered):
                 st.rerun()
@@ -142,23 +146,17 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
         st.markdown(a11y.announce_html("Bill read. " + summary + " Details follow."), unsafe_allow_html=True)
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
-    st.markdown(ui.amount_card(amount, show_late=widgets.late_bar(l1) is None), unsafe_allow_html=True)
-    components.html(a11y.read_aloud_html(summary, label="Read the summary aloud"), height=52)
+    st.markdown(ui.amount_card(amount, facts=widgets.key_facts(l1, amount)), unsafe_allow_html=True)
+    components.html(a11y.listen_buttons_html(summary, key_facts_ur(l1)), height=52)
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
-    split = widgets.money_split(l1)
     left, right = st.columns([3, 2], gap="small")
     with left:
         st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
-        parts = widgets.part_questions(split) if key else []
-        if parts:
-            by_label = {p["label"]: p["question"] for p in parts}
-            st.pills("Ask about a part", list(by_label), key=f"sb_parts_{key}",
-                     on_change=_ask_about_part, args=(key, by_label))
     with right:
-        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)) + ui.late_card(widgets.late_bar(l1)),
-                    unsafe_allow_html=True)
+        # The late amount now has its own tile in the amount card, so the separate late-fee card is gone.
+        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)), unsafe_allow_html=True)
 
 
 def _ask_about_part(key: str, by_label: dict) -> None:
@@ -225,19 +223,12 @@ def _ask_chip(key: str) -> None:
 
 
 def render_qa(ext: Extraction, key: str) -> None:
-    st.markdown(ui.section_label("Ask about this bill"), unsafe_allow_html=True)
-    st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}", label_visibility="collapsed",
-             on_change=_ask_chip, args=(key,))
-    question = st.text_input("Your question", key=f"question_{key}",
-                             placeholder="Or type your own question", label_visibility="collapsed")
-    asked = st.button("Ask", type="primary", key=f"ask_{key}")
-    if (asked or st.session_state.pop(f"auto_ask_{key}", False)) and question.strip():
-        try:
-            with st.spinner("Working out the answer from your bill..."):
-                deploy.check_budget(st.session_state, "questions")
-                st.session_state[f"answer_{key}"] = answer_question(ext, question)
-        except FRIENDLY_ERRORS + (ValueError,) as exc:
-            st.error(str(exc))
+    """Questions stay available (the brief requires them) but fold into one small button under the results.
+
+    An answer, including one started by tapping a part of the money split, shows above the button."""
+    question = st.session_state.get(f"question_{key}", "")
+    if st.session_state.pop(f"auto_ask_{key}", False) and question.strip():
+        _answer(ext, key, question)
     result = st.session_state.get(f"answer_{key}")
     if result:
         st.markdown(f'<div class="sb-q">{escape(result["question"])}</div>', unsafe_allow_html=True)
@@ -247,41 +238,72 @@ def render_qa(ext: Extraction, key: str) -> None:
             with st.expander("How this was calculated"):
                 for c in result["calculations"]:
                     st.markdown(f"- {c.get('purpose') or 'Calculation'}: `{c['expression']}` → {c['result']}")
+    with st.container(key=f"sb_askwrap_{key}"):
+        with st.expander("Ask a question", icon=":material/forum:"):
+            st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}",
+                     label_visibility="collapsed", on_change=_ask_chip, args=(key,))
+            parts = widgets.part_questions(widgets.money_split(ext.level1))
+            if parts:
+                by_label = {p["label"]: p["question"] for p in parts}
+                st.pills("Ask about a part of the bill", list(by_label), key=f"sb_parts_{key}",
+                         on_change=_ask_about_part, args=(key, by_label))
+            typed = st.text_input("Your question", key=f"question_{key}",
+                                  placeholder="Or type your own question", label_visibility="collapsed")
+            if st.button("Ask", type="primary", key=f"ask_{key}") and typed.strip():
+                _answer(ext, key, typed)
+                st.rerun()
+
+
+def _answer(ext: Extraction, key: str, question: str) -> None:
+    try:
+        with st.spinner("Working out the answer from your bill..."):
+            deploy.check_budget(st.session_state, "questions")
+            st.session_state[f"answer_{key}"] = answer_question(ext, question)
+    except FRIENDLY_ERRORS + (ValueError,) as exc:
+        st.error(str(exc))
 
 
 with tab_decode:
     upload_col, image_col = st.columns([1, 1])
     with upload_col:
-        uploaded = st.file_uploader("Upload a bill photo or scan", type=[s.strip(".") for s in IMAGE_SUFFIXES])
-        with st.expander("Tips for a clear photo"):
-            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
+        with st.container(key="sb_upcard"):
+            uploaded = st.file_uploader("Upload Your Bill", type=[s.strip(".") for s in IMAGE_SUFFIXES],
+                                        key="sb_upload", label_visibility="collapsed")
+            components.html(ui.upload_label_script(), height=0)
+            st.markdown('<p class="sb-up-help">JPG, PNG or WEBP · up to 20 MB<br>'
+                        'K-Electric, LESCO and IESCO bills</p>', unsafe_allow_html=True)
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
             choice = st.selectbox("Or pick a training bill", ["(none)"] + [p.name for p in samples])
             sample = next((p for p in samples if p.name == choice), None)
+    with image_col:
+        photo_slot = st.empty()
 
     data = uploaded.getvalue() if uploaded else (sample.read_bytes() if sample else None)
     if data:
+        photo_slot.markdown(ui.photo_frame(state="loading"), unsafe_allow_html=True)
         try:
             image = prepare_image(data)
         except ImageError as exc:
+            photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
             st.error(str(exc))
             image = None
         if image:
             key = image.sha256[:16]
-            with image_col:
+            photo_html = ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded electricity bill. "
+                                       "Its details are listed below as text.")
+            with photo_slot.container():
                 # Once read, fold the photo away so the results come first on a phone.
-                holder = (st.expander("Show the bill photo") if st.session_state.get(f"ext_{key}")
-                          else st.container())
-                with holder:
-                    st.markdown(ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded "
-                                              "electricity bill. Its details are listed below as text."),
-                                unsafe_allow_html=True)
+                if st.session_state.get(f"ext_{key}"):
+                    with st.expander("Show the bill photo"):
+                        st.markdown(photo_html, unsafe_allow_html=True)
+                else:
+                    st.markdown(photo_html, unsafe_allow_html=True)
                 if image.looks_blurry:
                     st.warning(a11y.BLURRY_MESSAGE)
             with upload_col:
-                if st.button("Explain Bill", key="sb_explain", type="primary", icon=":material/bolt:", width="stretch"):
+                if st.button("Explain Bill", key="sb_explain", type="primary", width="stretch"):
                     waiting = st.empty()
                     waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
                     try:
@@ -296,8 +318,10 @@ with tab_decode:
                 render_qa(ext, key)
                 render_full_details(ext)
     else:
-        with upload_col:
-            st.caption("K-Electric, LESCO and IESCO bills. We never read your name, address or account numbers.")
+        photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
+    with upload_col:  # after Explain Bill, so the two main actions sit together
+        with st.expander("Tips for a clear photo"):
+            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
 
 
 # ---------- compare tab ----------
