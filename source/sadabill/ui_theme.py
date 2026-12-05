@@ -167,19 +167,6 @@ def bill_photo(pil_image, alt: str, caption: str | None = None, max_width: int =
                        f'<div class="sb-zgrid" aria-hidden="true">{cells}</div></div>{cap}</figure>')
 
 
-def upload_label_script(text: str = "Upload Bill") -> str:
-    """For st.components.v1.html (height 0): renames the uploader's own "Upload" button to `text`.
-
-    Streamlit gives no option for that label. The script reaches into the app page (same origin) and keeps
-    the label as Streamlit redraws. If it cannot run, the button still works and reads "Upload"."""
-    import json
-    return ("<script>(function(){const d=window.parent.document,t=" + json.dumps(text) + ";"
-            "function fix(){d.querySelectorAll('.st-key-sb_upload [data-testid=\"stFileUploaderDropzone\"] "
-            "button[data-testid=\"stBaseButton-secondary\"] [data-testid=\"stMarkdownContainer\"] p')"
-            ".forEach(p=>{if(p.textContent!==t)p.textContent=t;});}"
-            "fix();new MutationObserver(fix).observe(d.body,{childList:true,subtree:true});})();</script>")
-
-
 def photo_frame(body: str = "", state: str = "ready") -> str:
     """The box the zoomable bill photo lives in. state: "empty" (before upload), "loading" or "ready"."""
     if state == "empty":

@@ -27,6 +27,7 @@ from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
 from sadabill import widgets
 from sadabill.ui_theme import css
+from sadabill.upload import bill_upload
 from sadabill.urdu import key_facts_ur
 from sadabill.validate import validate_outputs
 from sadabill.presentation import nice_date, pkr
@@ -267,11 +268,11 @@ with tab_decode:
     upload_col, image_col = st.columns([1, 1])
     with upload_col:
         with st.container(key="sb_upcard"):
-            uploaded = st.file_uploader("Upload Bill", type=[s.strip(".") for s in IMAGE_SUFFIXES],
-                                        key="sb_upload", label_visibility="collapsed")
-            components.html(ui.upload_label_script(), height=0)
-            st.markdown('<p class="sb-up-help">20 MB per file<br>Formats: JPG, PNG, WEBP</p>',
-                        unsafe_allow_html=True)
+            # Sent over the websocket, not Streamlit's upload endpoint, which 400s on multi-instance hosts.
+            uploaded = bill_upload("sb_upload", "Upload Bill", on_dark=True)
+            if not uploaded:  # once a photo is chosen the limits are old news
+                st.markdown('<p class="sb-up-help">20 MB per file<br>Formats: JPG, PNG, WEBP</p>',
+                            unsafe_allow_html=True)
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
@@ -387,7 +388,8 @@ with tab_compare:
     exts = []
     for col, label, slot in ((col_a, "First bill", "a"), (col_b, "Second bill", "b")):
         with col:
-            up = st.file_uploader(label, type=[x.strip(".") for x in IMAGE_SUFFIXES], key=f"cmp_up_{slot}")
+            st.markdown(f"**{label}**")
+            up = bill_upload(f"cmp_up_{slot}", f"Upload {label.lower()}")
             if up:
                 try:
                     img = prepare_image(up.getvalue())
