@@ -5,33 +5,32 @@ and records it with on-screen captions; you can also follow the same shot list b
 
 ## Record it automatically
 
-1. Put the training bills in `data/train/bills/` and your key in `source/.env`.
-2. One-time: `pip install playwright` then `playwright install chromium`.
-3. Terminal 1: `cd source && streamlit run app.py`
-4. Warm the cache once: in the app, upload the bill you'll demo and press **Explain Bill**. The recording
-   then skips the 20 to 60 second read, which keeps the video well under 3 minutes.
-5. Terminal 2, from the repo root:
-   `python demo/record_demo.py --bill data/train/bills/KESC_0008.png --bill2 data/train/bills/KESC_0004.png`
-   (read both bills once in step 4 so neither read slows the video)
-6. The video is saved as `demo/sadabill-demo.webm` (about 2.5 minutes). Add `--batch` to also show CSV
-   generation once the test data is in `data/test/`, and `--mobile` for a phone-sized recording.
+1. Put the challenge data in `data/` (`data/train/bills`, `data/test/bills`, `data/test/csv`) and your key in `source/.env`.
+2. Run `python run_batch.py` once from `source/` so every bill read and answer is cached (the video then
+   doesn't wait on the model for the batch step).
+3. Terminal 1: `cd source && streamlit run app.py > /tmp/st.log` (no `SADABILL_PASSCODE`, no `SADABILL_PUBLIC`,
+   so the Batch tab shows). Keep the two start-up lines for the opening shot:
+   `grep -E "You can now|Local URL" /tmp/st.log > /tmp/startup.txt`
+4. Terminal 2, from the repo root (Playwright is a dev-only tool, not in requirements.txt):
+   `python demo/record_demo.py --bill data/test/bills/KESC_0002.png --batch --startup-log /tmp/startup.txt --out /tmp/raw.webm`
+5. Scale it up 1.5x so text is readable, and save as MP4:
+   `ffmpeg -i /tmp/raw.webm -vf "scale=1536:960:flags=lanczos,fps=25" -c:v libx264 -crf 18 -pix_fmt yuv420p -an demo/demo.mp4`
 
-## Shot list
+`demo/demo.mp4` (1:42) was made this way on 6 Dec 2026 from test bill KESC_0002.
 
-| Time | Screen | Caption / voice-over |
+## Shot list (follows section 8.6 of the brief)
+
+| Time | Screen | Caption |
 | --- | --- | --- |
-| 0:00 | Start screen | SadaBill: upload an electricity bill and understand every rupee |
-| 0:05 | Upload a training bill, press Explain Bill | Claude reads the bill; all maths is done in Python |
-| 0:15 | Amount due widget | Amount due, the due date and what paying late costs |
-| 0:20 | Money split and usage widgets | Where the money goes, and your usage against your own normal |
-| 0:30 | Ask: why this amount | Why is my bill this amount? |
-| 0:45 | Ask: late payment | How much extra if I pay late? |
-| 0:58 | Ask: taxes | How much of my bill is taxes? |
-| 1:10 | Open "Full bill details", then a line's explanation | Every charge and tax line, with a plain explanation in English and Urdu |
-| 1:25 | How this was calculated | Every number shows how it was calculated |
-| 1:30 | Compare tab with a second bill | What changed, and the line that drove it, all computed in Python |
-| 1:45 | Batch tab (optional: Generate results) | Batch mode writes level1.csv and level2.csv from the challenge templates |
-| 1:55 | End | SadaBill: your electricity bill, explained |
+| 0:00 | Terminal: README commands and the app's real start-up output | 1. Start the app with the README commands |
+| 0:08 | Start screen | SadaBill: upload a K-Electric, LESCO or IESCO bill and understand every rupee |
+| 0:12 | Upload a bill; the photo appears beside it | 2. Upload a bill photo / the bill image is shown on screen |
+| 0:20 | Explain Bill, amount due, money split, usage | 3. Extracted details |
+| 0:35 | Full bill details: charges, taxes, totals, readings, dates | Every Level 1 field |
+| 0:48 | Ask: "Late fee?" chip, then two typed questions | 4. Ask questions in plain words |
+| 1:20 | How this was calculated | Every number comes from the bill or a logged calculation |
+| 1:25 | Batch (CSV) tab, Generate results, results table | 5. Generate level1.csv and level2.csv for the 10 test bills |
+| 1:40 | End | SadaBill: your electricity bill, explained |
 
 ## Before you submit
 

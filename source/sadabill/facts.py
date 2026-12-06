@@ -140,6 +140,39 @@ def _history_facts(history: list[dict], bill_month: str | None, units_now: float
     return facts
 
 
+def _late_payment_steps(other_facts: list[dict] | None, within: float | None, after: float | None) -> list[dict] | None:
+    """Two-step late surcharge (LESCO/IESCO print a smaller and a larger L.P. surcharge).
+
+    Each step is added to the amount payable within the due date; the larger one must equal the
+    printed after-due amount, otherwise we don't claim a schedule.
+    """
+    if within is None or after is None:
+        return None
+    found: list[tuple[float, str]] = []
+    for fact in other_facts or []:
+        label = str(fact.get("label", ""))
+        if "surcharge" not in label.lower():
+            continue
+        try:
+            value = float(str(fact.get("value", "")).replace(",", "").strip())
+        except ValueError:
+            continue
+        if value > 0 and all(abs(value - v) > 0.005 for v, _ in found):
+            found.append((value, label))
+    if len(found) != 2:
+        return None
+    found.sort()
+    (small, small_label), (large, large_label) = found
+    if abs(within + large - after) > 1:
+        return None
+    return [
+        {"step": "first, from the day after the due date", "surcharge": r2(small),
+         "amount_payable": r2(within + small), "printed_label": small_label},
+        {"step": "second, after the first step ends", "surcharge": r2(large),
+         "amount_payable": r2(after), "printed_label": large_label},
+    ]
+
+
 def compute_facts(level1: dict[str, Any], history: list[dict], other_facts: list[dict] | None = None) -> dict[str, Any]:
     cb = level1.get("current_bill")
     units = level1.get("units_consumed")
@@ -177,6 +210,7 @@ def compute_facts(level1: dict[str, Any], history: list[dict], other_facts: list
         "payable_after_due_date": after,
         "late_payment_extra": r2(after - within) if within is not None and after is not None else None,
         "late_payment_extra_pct": pct(after - within, within) if within is not None and after is not None else None,
+        "late_payment_steps": _late_payment_steps(other_facts, within, after),
     }
     energy = by_charge.get("energy")
     per_unit = {
