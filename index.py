@@ -19,6 +19,19 @@ sys.path.insert(0, str(SOURCE))
 os.environ.setdefault("SADABILL_CACHE_DIR", "/tmp/sadabill/cache")
 os.environ.setdefault("SADABILL_LOG_DIR", "/tmp/sadabill/trajectory")
 
-import streamlit as st  # noqa: E402
+os.environ.setdefault("SADABILL_UPLOAD_URL", "/sb-upload/index.html")
 
-app = st.App(str(SOURCE / "app.py"))
+import streamlit as st  # noqa: E402
+from starlette.responses import FileResponse  # noqa: E402
+from starlette.routing import Route  # noqa: E402
+
+UPLOAD_PAGE = SOURCE / "sadabill" / "upload_component" / "index.html"
+
+
+async def upload_page(request):
+    """The bill uploader's page. A plain file route, so it works on every instance (see sadabill/upload.py)."""
+    return FileResponse(UPLOAD_PAGE, media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
+app = st.App(str(SOURCE / "app.py"), routes=[Route("/sb-upload/index.html", upload_page)])

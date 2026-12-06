@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload a bill photo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* SadaBill bill uploader. The photo travels over Streamlit's websocket as the component value, so it reaches
+     the same server process as the session even when the host runs several instances (Vercel). */
+  :root { --lime:#AEE57E; --lime600:#9BD668; --forest:#1D3208; --ink:#0E0F0C; --ink6:#454745; --line:#E7E7E3;
+    --danger:#BA3836; --dangerbg:#FCE8E6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; font-family: Inter, system-ui, sans-serif; color: var(--ink); }
+  body { padding: 4px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  #pick { width: 100%; min-height: 64px; border: none; border-radius: 9999px; background: var(--lime); color: var(--forest);
+    font: 700 20px/1.2 Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 12px;
+    cursor: pointer; transition: background .15s ease, transform .1s ease; }
+  #pick:hover { background: var(--lime600); }
+  #pick:active { transform: scale(.98); }
+  #pick:focus-visible, #rm:focus-visible { outline: 3px solid var(--forest); outline-offset: 3px; }
+  body.onDark #pick:focus-visible, body.onDark #rm:focus-visible { outline-color: #fff; }
+  #pick[aria-busy="true"] { cursor: progress; opacity: .85; }
+  #pick svg { width: 26px; height: 26px; flex: none; }
+  .chip { display: none; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    min-height: 64px; padding: 8px 8px 8px 12px; }
+  .chip .ic { width: 44px; height: 44px; border-radius: 12px; background: var(--forest); color: #fff; display: grid;
+    place-items: center; flex: none; }
+  .chip .ic svg { width: 22px; height: 22px; }
+  .chip .meta { flex: 1; min-width: 0; }
+  .chip .nm { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip .sz { font-size: 14px; color: var(--ink6); }
+  #rm { width: 44px; height: 44px; border: none; border-radius: 50%; background: transparent; color: var(--forest);
+    cursor: pointer; display: grid; place-items: center; flex: none; }
+  #rm:hover { background: #F3F4F3; }
+  #rm svg { width: 22px; height: 22px; }
+  body.has .chip { display: flex; }
+  body.has #pick { display: none; }
+  #err { display: none; margin-top: 10px; background: var(--dangerbg); color: var(--danger); border-radius: 12px;
+    padding: 10px 14px; font-size: 15px; font-weight: 600; }
+  #err.show { display: block; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+  <input id="f" class="sr" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true">
+  <button id="pick" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+    <span id="lbl">Upload Bill</span>
+  </button>
+  <div class="chip" role="group" aria-label="Chosen bill photo">
+    <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>
+    <span class="meta"><span class="nm" id="nm"></span><br><span class="sz" id="sz"></span></span>
+    <button id="rm" type="button" aria-label="Remove this photo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <p id="err" role="alert"></p>
+  <p class="sr" id="live" aria-live="polite"></p>
+<script>
+(function () {
+  var MAX_MB = 20, SEND_RAW_UNDER = 3 * 1024 * 1024, MAX_EDGE = 2576;
+  var TYPES = ["image/png", "image/jpeg", "image/webp"];
+  var f = document.getElementById("f"), pick = document.getElementById("pick"), rm = document.getElementById("rm");
+  var lbl = document.getElementById("lbl"), err = document.getElementById("err"), live = document.getElementById("live");
+  var label = "Upload Bill";
+
+  function post(type, data) {
+    var msg = Object.assign({ isStreamlitMessage: true, type: type }, data || {});
+    window.parent.postMessage(msg, "*");
+  }
+  function height() { post("streamlit:setFrameHeight", { height: Math.ceil(document.body.scrollHeight) + 2 }); }
+  function setValue(v) { post("streamlit:setComponentValue", { value: v, dataType: "json" }); }
+  function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function showErr(t) { err.textContent = t || ""; err.classList.toggle("show", !!t); height(); }
+  function showFile(name, size) {
+    document.getElementById("nm").textContent = name;
+    document.getElementById("sz").textContent = mb(size);
+    document.body.classList.add("has"); height();
+  }
+  function clearFile() { document.body.classList.remove("has"); f.value = ""; height(); }
+  function busy(on) { pick.setAttribute("aria-busy", on ? "true" : "false"); lbl.textContent = on ? "Adding your photo…" : label; }
+
+  function b64(buf) {
+    var bytes = new Uint8Array(buf), out = "", step = 0x8000;
+    for (var i = 0; i < bytes.length; i += step) out += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    return btoa(out);
+  }
+  // Big photos are shrunk in the browser to the same size the server would use anyway, so the message stays small.
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? resolve(b) : reject(new Error("encode")); }, "image/jpeg", 0.92);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+
+  pick.addEventListener("click", function () { if (pick.getAttribute("aria-busy") !== "true") f.click(); });
+  rm.addEventListener("click", function () { clearFile(); showErr(""); setValue(null); live.textContent = "Photo removed."; pick.focus(); });
+  f.addEventListener("change", function () {
+    var file = f.files && f.files[0];
+    if (!file) return;
+    showErr("");
+    if (TYPES.indexOf(file.type) < 0) { showErr("Use a JPG, PNG or WEBP photo of the bill."); f.value = ""; return; }
+    if (file.size > MAX_MB * 1048576) { showErr("That photo is over " + MAX_MB + " MB. Try a smaller photo."); f.value = ""; return; }
+    busy(true);
+    var ready = file.size <= SEND_RAW_UNDER ? Promise.resolve(file) : shrink(file).catch(function () { return file; });
+    ready.then(function (blob) { return blob.arrayBuffer().then(function (buf) { return [blob, buf]; }); })
+      .then(function (r) {
+        var sent = { name: file.name, type: r[0].type || file.type, size: file.size, b64: b64(r[1]),
+                     nonce: Date.now() + "-" + Math.random().toString(36).slice(2) };
+        busy(false); showFile(file.name, file.size); setValue(sent);
+        live.textContent = file.name + " added."; rm.focus();
+      })
+      .catch(function () { busy(false); showErr("That photo couldn't be read. Try another one."); f.value = ""; });
+  });
+
+  window.addEventListener("message", function (e) {
+    var d = e.data || {};
+    if (d.type !== "streamlit:render") return;
+    var a = d.args || {};
+    label = a.label || label; if (pick.getAttribute("aria-busy") !== "true") lbl.textContent = label;
+    document.body.classList.toggle("onDark", !!a.on_dark);
+    if (a.current && a.current.name) showFile(a.current.name, a.current.size || 0); else if (!a.current) clearFile();
+    height();
+  });
+  window.addEventListener("resize", height);
+  post("streamlit:componentReady", { apiVersion: 1 });
+  height();
+})();
+</script>
+</body>
+</html>
