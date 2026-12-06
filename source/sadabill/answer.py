@@ -116,7 +116,7 @@ def answer_question(
     else:
         raise ModelError("The model used too many calculation steps for this question. Try rephrasing it.")
 
-    answer = scrub(response_text(response))
+    answer = scrub(response_text(response)).replace("**", "").strip()
     if not answer:
         raise ModelError("The model returned an empty answer. Try again.")
     record = {"question": question, "answer": answer, "calculations": calculations}

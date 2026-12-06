@@ -50,6 +50,8 @@ included. Names are left out.
 | 40 | Sat 10:53 PM | Fix this bug on upload | Same thread | Upload 400 on Vercel fixed: photo now sent over the websocket (PR #17) |
 | 41 | Sun 1:55 PM | first, do an audit against the project brief 1. What is done 2. What is required to do against brief but is left 3. any improvements? | Same thread | Audit doc against the brief |
 | 42 | Sun 2:02 PM | (quoting: .env.example missing variables, prompt history stops on 5 Dec, README missing live URL and demo link, old demo video) how do we fix all this | Same thread | This update, `.env.example` and README fixes |
+| 43 | Sun 2:16 PM | i'm uploading the test bills in this chat that we have to utilize, you need to structure it exactly how the project brief wants. and in my next prompt, i'll share the template of output CSVs that we have to generate | Same thread | Found the 5 files were the training bills; asked for the test folder |
+| 44 | Sun 2:26 PM | I'm uploading the whole folder structure, analyze it properly and make arrangements before we submit | Same thread | Test bills placed in data/test, batch run, outputs checked against the bill images; answer prompt and late-surcharge facts tightened; output/ committed |
 
 ## Instructions the agents followed throughout
 
