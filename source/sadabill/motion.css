@@ -157,6 +157,11 @@
   .sb-mr p.sb-mr-ur { display: none; }
   body:has(details.sb-lang[open]) .sb-mr p.sb-mr-ur { display: block; }
   body:has(details.sb-lang[open]) .sb-mr p.sb-mr-en { display: none; }
+  .sb-mr-say { display: flex; gap: 8px; margin: -4px 0 12px 60px; color: @forest_900@; }
+  .sb-mr-say .sb-mr-ur { display: none; direction: rtl; }
+  body:has(details.sb-lang[open]) .sb-mr-say { justify-content: flex-end; margin: -4px 0 12px 0; }
+  body:has(details.sb-lang[open]) .sb-mr-say .sb-mr-ur { display: inline-flex; }
+  body:has(details.sb-lang[open]) .sb-mr-say .sb-mr-en { display: none; }
   details.sb-lang { margin: 4px 0 8px; border: none !important; background: none !important; }
   details.sb-lang summary { list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; padding: 0 !important; }
   details.sb-lang summary::-webkit-details-marker { display: none; }
@@ -166,6 +171,8 @@
   .sb-lang-ur-pill { font-family: 'Noto Nastaliq Urdu', serif; }
   details.sb-lang:not([open]) .sb-lang-en-pill, details.sb-lang[open] .sb-lang-ur-pill { background: @forest_900@; color: @white@; }
   details.sb-lang summary:focus-visible { outline: 3px solid @forest_900@; outline-offset: 4px; border-radius: 999px; }
+  /* typed or spoken Urdu questions read right to left, English left to right */
+  [class*="st-key-question_"] input { unicode-bidi: plaintext; text-align: start; }
   .sb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .st-key-sb_explain button { min-height: 60px; padding: 0 28px; box-shadow: 0 4px 14px rgba(79,127,37,.22); }
   .st-key-sb_explain button p { font-size: 19px; font-weight: 700; letter-spacing: .1px; }
