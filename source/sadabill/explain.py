@@ -120,3 +120,13 @@ def explain(line_type: str, amount: float | None = None) -> dict[str, str]:
     if amount is not None and amount < 0:
         en, ur = f"{en} {CREDIT_EN}", f"{ur} {CREDIT_UR}"
     return {"ur_label": ur_label, "en": en, "ur": ur}
+
+
+def row_speech(line_type: str, lang: str, credit: bool = False, label: str | None = None) -> str:
+    """What the listen button on a tap-to-explain row says: the line's name, then its one-line explanation.
+
+    No amount, so the same words (and the same ready-made clip, see voice.py) serve every bill."""
+    short = explain_short(line_type, -1 if credit else None)
+    if lang.startswith("ur"):
+        return f"{short['ur_label']}۔ {short['ur']}"
+    return f"{label or line_type.replace('_', ' ').capitalize()}. {short['en']}"

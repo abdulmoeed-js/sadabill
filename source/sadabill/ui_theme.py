@@ -416,7 +416,7 @@ def late_card(w: dict | None) -> str:
 def meter_rows(lines: list[dict], max_abs: float, kind: str = "charge") -> str:
     """Tap-to-explain rows: icon, name, amount and a bar sized by rupees. Tapping opens one line of text.
 
-    lines: {"icon", "label", "amount" (number), "amount_text", "en", "ur"}. Both languages are in the page;
+    lines: {"icon", "label", "amount" (number), "amount_text", "en", "ur", "say_html" (optional listen buttons)}. Both languages are in the page;
     lang_toggle() switches which one shows, in the browser, without a rerun (a rerun would fold the section)."""
     out = []
     for ln in lines:
@@ -425,11 +425,13 @@ def meter_rows(lines: list[dict], max_abs: float, kind: str = "charge") -> str:
         width = max(2.0, 100 * abs(amt) / max_abs) if max_abs else 0
         text = (f'<p class="sb-mr-en" lang="en">{escape(ln["en"])}</p>'
                 f'<p class="sb-mr-ur" lang="ur" dir="rtl">{escape(ln["ur"])}</p>')
+        # Listen buttons (speech.html.say_button), already built and escaped by the caller.
+        say = f'<div class="sb-mr-say">{ln["say_html"]}</div>' if ln.get("say_html") else ""
         out.append(f'<details class="sb-mr{" sb-mr-credit" if credit else ""}"><summary>'
                    f'{ring(ln["icon"])}<span class="sb-mr-name">{escape(ln["label"])}</span>'
                    f'<span class="sb-mr-amt">{escape(ln["amount_text"])}</span>'
                    f'<span class="sb-mr-track" aria-hidden="true"><i style="width:{width:.0f}%"></i></span>'
-                   f'</summary>{text}</details>')
+                   f'</summary>{text}{say}</details>')
     return f'<div class="sb-mrows sb-mrows-{kind}">{"".join(out)}</div>'
 
 

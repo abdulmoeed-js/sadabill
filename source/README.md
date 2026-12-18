@@ -7,7 +7,7 @@ SadaBill reads a K-Electric, LESCO or IESCO electricity bill from a photo or sca
 - **Live app:** https://sadabill.vercel.app (the same code as this repo, hosted on Vercel through `index.py` at the repo root; setup in `DEPLOY.md`). It is open to everyone and opens on the bill upload page; per-visit caps keep API spend in check.
 - **Demo video:** [`demo/demo.mp4`](../demo/demo.mp4), under 3 minutes: starting the app, uploading a bill, the extracted details, answers to questions, and generating `level1.csv` and `level2.csv` for the test bills.
 
-What the app does, beyond the required flow: a one-picture view of how the bill adds up, a usage gauge against the home's own 12-month average, a "Last 12 months" chart, tap-to-explain lines in English or Urdu, Urdu read-aloud of the three key facts (amount by the due date, the due date, the amount after it), a side-by-side comparison of two bills, a phone-first layout, and WCAG 2.2 AA checks (see `ACCESSIBILITY.md`).
+What the app does, beyond the required flow: a one-picture view of how the bill adds up, a usage gauge against the home's own 12-month average, a "Last 12 months" chart, tap-to-explain lines in English or Urdu with a listen button on each, a 30-second Urdu story of the whole bill read aloud, questions asked by voice (Urdu or English) and answered in the language asked, a side-by-side comparison of two bills, a phone-first layout, and WCAG 2.2 AA checks (see `ACCESSIBILITY.md`).
 
 ## Requirements
 
@@ -117,7 +117,8 @@ question ──► Python facts engine (shares, averages, counts, differences, p
 7. **Reproducible and cheap to re-run.** Results are cached by image hash, model and prompt hash. Changing a prompt invalidates the cache automatically.
 8. **Rules, not layouts.** The prompt describes labels and sections for all three providers instead of positions on 5 training bills, to avoid overfitting.
 9. **Uploads travel over the websocket.** Streamlit's own uploader sends the file in a separate HTTP request, which can reach a different server instance than the user's session on multi-instance hosts such as Vercel (it fails with "400 Invalid session_id"). A small component (`sadabill/upload.py`) reads the photo in the browser and sends it on the session's own websocket instead, so the same code works locally and hosted.
-10. **Urdu without a model.** Urdu line explanations are fixed, reviewed text, and the Urdu read-aloud sentences (numbers in hazar, lakh and crore, and dates) are built in Python (`sadabill/urdu.py`), so no model writes Urdu figures. Speech uses the device's own Urdu voice; without one, the app shows the same sentences in large Urdu text.
+10. **Urdu without a model.** Urdu line explanations are fixed, reviewed text, and the Urdu read-aloud sentences (numbers in hazar, lakh and crore, and dates) are built in Python (`sadabill/urdu.py`), so no model writes Urdu figures. Speech uses the device's own Urdu voice; without one, the app shows the same sentences in large Urdu text. All speech code is a reusable package (`sadabill/speech/`, see its README) with a switch (`VOICE_PROVIDER`) for a server voice such as ElevenLabs.
+11. **Answers in the customer's language.** A question in Urdu script gets an Urdu answer, Roman Urdu gets Roman Urdu, English gets English. Numbers stay as digits in the answer and are turned into Urdu words in Python before an Urdu voice reads them.
 
 ## Known limitations
 
@@ -126,7 +127,7 @@ question ──► Python facts engine (shares, averages, counts, differences, p
 - Level 2 answers use only what the bill prints. Questions about tariff slab rates or future prices are answered with what the bill shows plus a clear statement of what it doesn't.
 - The app sends bill images to the Anthropic API. It does not store images itself.
 - SadaBill is independent and not affiliated with K-Electric, LESCO or IESCO.
-- Urdu read-aloud depends on the phone or browser having an Urdu voice installed; otherwise the text is shown instead.
+- Without a server voice, Urdu read-aloud depends on the phone or browser having an Urdu voice installed; otherwise the text is shown instead. Asking by voice needs a browser with speech recognition (Chrome, Edge, Safari); elsewhere, the phone keyboard's own mic works.
 - On Vercel, each live connection is closed after 5 minutes. The app reconnects by itself, but a visitor may occasionally need to upload the bill again.
 - Accessibility gaps (English-only menus, no hand test with TalkBack or VoiceOver yet) are listed in `ACCESSIBILITY.md`.
 
@@ -154,7 +155,8 @@ source/
 │   ├── pii.py             identifier scrubbing
 │   ├── llm.py             Anthropic API wrapper and call log
 │   ├── widgets.py         numbers behind the result widgets
-│   ├── urdu.py            Urdu numbers, dates and read-aloud sentences
+│   ├── urdu.py            Urdu key facts and the spoken bill story
+│   ├── speech/            reusable speech: Urdu wording, voice switch, listen buttons, mic (see its README)
 │   ├── upload.py          websocket bill uploader (+ upload_component/)
 │   └── ui_theme.py        design tokens and HTML for the app
 ├── tests/                 unit tests (no API calls)

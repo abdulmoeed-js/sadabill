@@ -20,7 +20,7 @@ from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
 from sadabill.compare import compare_bills, summary_sentence
 from sadabill import a11y, deploy
-from sadabill.explain import explain_short
+from sadabill.explain import explain_short, row_speech
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
 from sadabill.llm import ModelError
@@ -28,7 +28,10 @@ from sadabill import ui_theme as ui
 from sadabill import widgets
 from sadabill.ui_theme import css
 from sadabill.upload import bill_upload
-from sadabill.urdu import key_facts_ur
+from sadabill.urdu import bill_story_ur, is_urdu_script, speakable_ur
+from sadabill.speech import providers as voice
+from sadabill.speech import st_widgets as speech_ui
+from sadabill.speech.html import say_button
 from sadabill.validate import validate_outputs
 from sadabill.presentation import nice_date, pkr
 
@@ -115,8 +118,20 @@ def _meter_lines(lines: list[dict], labels: dict, icons: dict, default_icon: str
         amount = line["amount"]
         short = explain_short(line["type"], amount)
         out.append({"icon": icons.get(line["type"], default_icon), "label": labels.get(line["type"], line["type"]),
-                    "amount": amount, "amount_text": pkr(amount), "en": short["en"], "ur": short["ur"]})
+                    "amount": amount, "amount_text": pkr(amount), "en": short["en"], "ur": short["ur"],
+                    "say_html": _row_listen(line["type"], labels.get(line["type"]), (amount or 0) < 0)})
     return out
+
+
+def _row_listen(line_type: str, label: str | None, credit: bool) -> str:
+    """L3: a listen button per row, in each language (CSS shows the one that matches the language switch).
+
+    Plays a ready-made clip when one ships (speech/clips), else the phone's voice reads the same words."""
+    ur = say_button(speakable_ur(row_speech(line_type, "ur-PK", credit)), "ur-PK", "سنیں",
+                    src=voice.clip_url(line_type, "ur-PK", credit), css_class="sb-mr-ur")
+    en = say_button(row_speech(line_type, "en-PK", credit, label), "en-PK", "Listen",
+                    src=voice.clip_url(line_type, "en-PK", credit), css_class="sb-mr-en")
+    return en + ur
 
 
 def render_details(ext: Extraction, key: str | None = None) -> None:
@@ -131,7 +146,10 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
     st.markdown(ui.amount_card(amount, facts=widgets.key_facts(l1, amount)), unsafe_allow_html=True)
-    components.html(a11y.listen_buttons_html(summary, key_facts_ur(l1)), height=52)
+    # L2 + L1: the whole bill as a short Urdu story, in the server voice when one is set up, else the phone's.
+    story = bill_story_ur(l1, ext.history)
+    clip = voice.speak(story, "ur-PK")
+    components.html(a11y.listen_buttons_html(summary, story, ur_audio=clip.data_url if clip else None), height=52)
     if ext.flagged:
         st.warning("Check these against the paper bill:\n\n"
                    + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
@@ -162,6 +180,7 @@ def render_full_details(ext: Extraction) -> None:
         if l1["sanctioned_load_kw"] is not None:
             summary += f" · {l1['sanctioned_load_kw']} kW load"
         st.caption(summary)
+        speech_ui.enable_say_buttons()
         st.markdown(ui.lang_toggle(), unsafe_allow_html=True)
         charges = _meter_lines(l1["charges"], CHARGE_LABELS, CHARGE_ICONS, "receipt")
         taxes = _meter_lines(l1["taxes"], TAX_LABELS, {}, "percent")
@@ -217,7 +236,13 @@ def render_qa(ext: Extraction, key: str) -> None:
     if result:
         st.markdown(f'<div class="sb-q">{escape(result["question"])}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="sb-answer" role="status">{escape(result["answer"])}</div>', unsafe_allow_html=True)
-        components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
+        if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
+            spoken = speakable_ur(result["answer"])
+            clip = voice.speak(spoken, "ur-PK")
+            components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
+                                                 audio_src=clip.data_url if clip else None), height=52)
+        else:
+            components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
         if result.get("calculations"):
             with st.expander("How this was calculated"):
                 for c in result["calculations"]:
@@ -231,9 +256,14 @@ def render_qa(ext: Extraction, key: str) -> None:
                 by_label = {p["label"]: p["question"] for p in parts}
                 st.pills("Ask about a part of the bill", list(by_label), key=f"sb_parts_{key}",
                          on_change=_ask_about_part, args=(key, by_label))
+            # S1: speak the question (Urdu or English). The words heard fill the box, to check before asking.
+            heard = speech_ui.mic_input(f"sb_mic_{key}")
+            if heard:
+                st.session_state[f"question_{key}"] = heard.text
             typed = st.text_input("Your question", key=f"question_{key}",
-                                  placeholder="Or type your own question", label_visibility="collapsed")
-            if st.button("Ask", type="primary", key=f"ask_{key}") and typed.strip():
+                                  placeholder="Or type your own question, in English or اردو",
+                                  label_visibility="collapsed")
+            if st.button("Ask · پوچھیں", type="primary", key=f"ask_{key}") and typed.strip():
                 _answer(ext, key, typed)
                 st.rerun()
 
