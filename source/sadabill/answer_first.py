@@ -154,7 +154,7 @@ def css() -> str:
   .sb-af-mark {{ width: 34px; height: 34px; border-radius: 50%; background: {t['lime_500']}; display: grid; place-items: center; }}
   .sb-af-name {{ font-family: {t['font_display']}; font-weight: 800; font-size: 21px; letter-spacing: -0.02em; color: {t['forest_900']}; }}
   .sb-af-ctx {{ font-size: 15px; font-weight: 600; color: {t['ink_600']}; }}
-  .sb-af-start {{ display: flex; flex-direction: column; gap: 14px; margin: 8px 0 4px; }}
+  .sb-af-start {{ display: flex; flex-direction: column; gap: 20px; margin: 8px 0 4px; }}
   .sb-af-h1 {{ font-family: {t['font_display']}; font-size: 40px !important; line-height: 1.08 !important; font-weight: 800 !important;
     letter-spacing: -0.03em; color: {t['ink_900']}; margin: 0 !important; padding: 0 !important; }}
   .sb-af-lede {{ margin: 0; font-size: 18px; color: {t['ink_600']}; }}
@@ -191,7 +191,7 @@ def css() -> str:
   .sb-af-foot:empty {{ display: none; }}
   .sb-af-listen button.sb-say {{ color: {t['lime_500']}; min-height: 40px; }}
 
-  .sb-af-bento {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }}
+  .sb-af-bento {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }}
   .sb-af-tile {{ background: #fff; border: 1px solid {t['line']}; border-radius: 22px; padding: 14px; display: flex;
     flex-direction: column; gap: 6px; min-width: 0; }}
   .sb-af-tk {{ font-size: 14px; font-weight: 600; color: {t['ink_600']}; }}
@@ -227,7 +227,7 @@ def css() -> str:
   .st-key-sb_bar .sb-say-none {{ position: absolute; bottom: calc(100% + 16px); left: 0; width: max-content; max-width: 80vw;
     background: {t['ink_900']}; color: #fff; padding: 8px 12px; border-radius: 12px; }}
   .sb-af-barbtn:focus-visible, .st-key-sb_bar button:focus-visible {{ outline: 3px solid {t['lime_500']} !important; outline-offset: 2px; }}
-  [class*="st-key-sb_askwrap_"] h3 {{ font-size: 20px !important; font-weight: 700 !important; padding: 18px 0 4px !important; scroll-margin-top: 12px; }}
+  [class*="st-key-sb_askwrap_"] h3 {{ font-size: 20px !important; font-weight: 700 !important; padding: 32px 0 8px !important; scroll-margin-top: 12px; }}
   [class*="st-key-sb_askwrap_"] [data-testid="stHeaderActionElements"] {{ display: none; }}
   .sb-chat-row {{ display: flex; margin: 6px 0; }}
   .sb-chat-row.sb-mine {{ justify-content: flex-end; }}
@@ -241,6 +241,12 @@ def css() -> str:
   @media (max-width: 640px) {{
     [data-testid="stDialog"] [role="dialog"] {{ border-radius: 28px 28px 0 0 !important; margin-top: auto !important; margin-bottom: 0 !important; }}
   }}
+  /* breathing room between sections (Abdul, 18 Dec) */
+  .sb-af-bar {{ margin-bottom: 12px; }}
+  [data-testid="stMain"] .sb-wc-split {{ margin-bottom: 8px; }}
+  @media (max-width: 640px) {{ [data-testid="stMain"] .sb-wc-split {{ margin-top: 14px; }} }}
+  [data-testid="stMain"] [data-testid="stExpander"] {{ margin-top: 18px; }}
+  .st-key-sb_startcta {{ margin-top: 12px !important; }}
   .sb-af-pad {{ height: 96px; }}
   .sb-af-story {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 19px; line-height: 2.1; text-align: right; color: {t['ink_900']}; margin: 4px 0 12px; }}
   .st-key-sb_bar .stButton button > div {{ flex-direction: column; gap: 2px; }}
