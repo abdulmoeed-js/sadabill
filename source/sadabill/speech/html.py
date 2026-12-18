@@ -154,7 +154,7 @@ def say_button(text: str, lang: str = "ur-PK", label: str = "سنیں", *, src: 
     src_attr = f' data-src="{escape(src)}"' if src else ""
     note = (f'<small class="sb-say-none" lang="ur" dir="rtl" hidden>{escape(NO_URDU_VOICE_SHORT)}</small>'
             if ur else "")
-    name = "Listen in Urdu" if ur else "Listen"
+    name = f"{label} (Listen in Urdu)" if ur else label  # visible words first (WCAG 2.5.3)
     return (f'<span class="sb-say-wrap {escape(css_class)}"><button type="button" class="sb-say" aria-pressed="false" '
             f'aria-label="{name}" data-lang="{escape(lang)}" data-text="{escape(text)}"{src_attr}>{SPEAKER_SVG}{face}'
             f'</button>{note}</span>')

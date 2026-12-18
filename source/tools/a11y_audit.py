@@ -51,10 +51,9 @@ def main() -> int:
         # The uploader lives in a component iframe (it sends the photo over the websocket).
         page.frame_locator(".st-key-sb_upload iframe, iframe[title*='sb_bill_upload']").first \
             .locator("input[type=file]").set_input_files(args.bill)
-        page.get_by_role("button", name="Explain Bill").click()
-        page.locator(".sb-w1").wait_for(timeout=60_000)
+        page.locator(".sb-af-hero").wait_for(timeout=60_000)  # reading starts on upload
         page.wait_for_timeout(1500)
-        page.get_by_text("Full bill details").click()
+        page.get_by_text("All charges, readings and the bill photo").click()
         page.wait_for_timeout(800)
         problems += audit(page, axe_js, "results")
         browser.close()

@@ -535,6 +535,11 @@ def _motion_css(t: dict) -> str:
     return out
 
 
+def _af_css() -> str:
+    from .answer_first import css as af_css  # imported here: answer_first imports this module
+    return af_css()
+
+
 def css() -> str:
     """Global CSS. Blank lines are removed so Streamlit's markdown keeps it as one HTML block."""
     t = TOKENS
@@ -754,6 +759,7 @@ def css() -> str:
     .stTabs [role="tab"] {{ flex: 1; padding: 10px 12px; justify-content: center; }}
     .stTabs [role="tab"] p {{ font-size: 14px; }}
   }}
+{_af_css()}
 </style>
 """
     return "\n".join(line for line in block.splitlines() if line.strip())

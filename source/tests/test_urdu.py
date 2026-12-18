@@ -54,7 +54,9 @@ def test_critique_fixes():
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
     assert "receipt_long" not in app and "sb-top-compact" in ui_theme.hero_compact(compact=True)
     assert "sb-top-compact" not in ui_theme.hero_compact()
-    assert app.index('if st.button("Explain Bill"') < app.index('st.expander("Tips for a clear photo")')
-    assert app.index('st.expander("Ask a question"') < app.index('key=f"sb_parts_{key}"')
+    # Answer-first redesign: reading starts on upload (no Explain Bill step); Ask is a visible section with the
+    # part chips inside it; photo tips sit beside the upload button.
+    assert 'st.button("Explain Bill"' not in app and 'st.popover("Photo tips"' in app
+    assert app.index('st.subheader("Ask a question", anchor="sb-ask")') < app.index('key=f"sb_parts_{key}"')
     css = ui_theme.css()
     assert "lime = money, forest = usage, amber = cost of paying late" in css
