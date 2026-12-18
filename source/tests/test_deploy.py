@@ -23,12 +23,10 @@ def test_secrets_copied_without_overriding(monkeypatch):
     assert "UNRELATED" not in os.environ
 
 
-def test_passcode(monkeypatch):
-    monkeypatch.delenv("SADABILL_PASSCODE", raising=False)
-    assert deploy.passcode_ok(None)
-    monkeypatch.setenv("SADABILL_PASSCODE", "sada-2026")
-    assert not deploy.passcode_ok(None) and not deploy.passcode_ok("wrong")
-    assert deploy.passcode_ok(" sada-2026 ")
+def test_no_passcode_gate():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
+    assert "passcode" not in app.lower() and not hasattr(deploy, "passcode_ok")
 
 
 def test_budget_only_in_public_mode(monkeypatch):

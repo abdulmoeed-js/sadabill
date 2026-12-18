@@ -160,11 +160,8 @@ def test_brand_header_is_centred_receipt_with_motto():
     assert ui_theme._ICON_PATHS["receipt"] in html and ui_theme._ICON_PATHS["bolt"] not in html
 
 
-def test_gate_and_upload_copy():
+def test_upload_copy():
     from pathlib import Path
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
-    assert 'st.form_submit_button("Enter SadaBill"' in app and "Press <strong>Enter SadaBill</strong> below" in app
     assert 'bill_upload("sb_upload", "Upload Bill"' in app
-    css = ui_theme.css()
-    assert '[data-testid="InputInstructions"] { display: none; }' in css
     assert 'Ask a question' in app
