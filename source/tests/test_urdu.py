@@ -57,6 +57,6 @@ def test_critique_fixes():
     # Answer-first redesign: reading starts on upload (no Explain Bill step); Ask is a visible section with the
     # part chips inside it; photo tips sit beside the upload button.
     assert 'st.button("Explain Bill"' not in app and 'st.popover("Photo tips"' in app
-    assert app.index('st.subheader("Ask a question", anchor="sb-ask")') < app.index('key=f"sb_parts_{key}"')
+    assert app.index('def chat_panel(') < app.index('def render_qa(')
     css = ui_theme.css()
     assert "lime = money, forest = usage, amber = cost of paying late" in css

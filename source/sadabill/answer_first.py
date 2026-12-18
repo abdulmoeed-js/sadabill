@@ -131,12 +131,20 @@ def section_head(text: str, anchor: str | None = None) -> str:
     return f'<h3 class="sb-af-sh"{aid}>{escape(text)}</h3>'
 
 
-def ask_link() -> str:
-    """The bar's Ask: jumps to the Ask section (questions, mic, chips), which sits on the same page."""
-    mic = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-           'stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/>'
-           '<path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>')
-    return f'<a class="sb-af-barbtn" href="#sb-ask">{mic}<span>Ask</span></a>'
+def chat_intro() -> str:
+    """The chat's first bubble, in both languages: what to ask, and that it answers in the language asked."""
+    return ('<div class="sb-chat-row"><div class="sb-bub">Ask me anything about this bill. I answer in the language '
+            'you ask in.<span class="sb-bub-ur" lang="ur" dir="rtl">اردو یا انگریزی میں پوچھیں</span></div></div>')
+
+
+def bubble(text: str, mine: bool = False) -> str:
+    """A chat bubble: the person's question on the right (lime), SadaBill's answer on the left (white)."""
+    from .urdu import is_urdu_script
+    lang = ' lang="ur" dir="rtl"' if is_urdu_script(text) else ""
+    who = "You asked" if mine else "SadaBill answered"
+    role = "" if mine else ' role="status"'
+    return (f'<div class="sb-chat-row{" sb-mine" if mine else ""}"><div class="sb-bub{" sb-bub-me" if mine else ""}"'
+            f'{lang}{role}><span class="sb-sr-only">{who}: </span>{escape(text)}</div></div>')
 
 
 def css() -> str:
@@ -214,7 +222,7 @@ def css() -> str:
     display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     font: 700 14px {t['font_family']} !important; text-decoration: none !important; padding: 0 6px !important; }}
   .st-key-sb_bar .stButton button p {{ font-size: 14px !important; font-weight: 700; color: #fff; }}
-  .st-key-sb_bar button.sb-say {{ background: {t['lime_500']} !important; color: {t['forest_900']} !important; }}
+  .st-key-sb_bar button.sb-say {{ flex-direction: row; gap: 8px; background: {t['lime_500']} !important; color: {t['forest_900']} !important; }}
   .st-key-sb_bar button.sb-say [lang="ur"] {{ font-size: 15px; line-height: 1.6; }}
   .st-key-sb_bar button.sb-say[aria-pressed="true"] {{ background: #fff !important; }}
   .st-key-sb_bar .sb-say-wrap {{ display: flex; width: 100%; height: 100%; position: relative; }}
@@ -223,6 +231,18 @@ def css() -> str:
   .sb-af-barbtn:focus-visible, .st-key-sb_bar button:focus-visible {{ outline: 3px solid {t['lime_500']} !important; outline-offset: 2px; }}
   [class*="st-key-sb_askwrap_"] h3 {{ font-size: 20px !important; font-weight: 700 !important; padding: 18px 0 4px !important; scroll-margin-top: 12px; }}
   [class*="st-key-sb_askwrap_"] [data-testid="stHeaderActionElements"] {{ display: none; }}
+  .sb-chat-row {{ display: flex; margin: 6px 0; }}
+  .sb-chat-row.sb-mine {{ justify-content: flex-end; }}
+  .sb-bub {{ max-width: 85%; background: {t['surface']}; color: {t['ink_900']}; border-radius: 6px 20px 20px 20px; padding: 12px 14px;
+    font-size: 16px; line-height: 1.5; white-space: pre-wrap; }}
+  .sb-bub-me {{ background: {t['lime_500']}; color: {t['forest_900']}; border-radius: 20px 6px 20px 20px; font-weight: 600; }}
+  .sb-bub[lang="ur"] {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 18px; line-height: 2.1; }}
+  .sb-bub-ur {{ display: block; font-family: 'Noto Nastaliq Urdu', serif; font-size: 16px; line-height: 2; color: {t['forest_900']}; margin-top: 4px; }}
+  [data-testid="stDialog"] [role="dialog"] {{ border-radius: 28px !important; }}
+  [class*="st-key-sb_composer_"] {{ position: sticky; bottom: 0; background: #fff; padding-top: 8px; z-index: 2; }}
+  @media (max-width: 640px) {{
+    [data-testid="stDialog"] [role="dialog"] {{ border-radius: 28px 28px 0 0 !important; margin-top: auto !important; margin-bottom: 0 !important; }}
+  }}
   .sb-af-pad {{ height: 96px; }}
   .sb-af-story {{ font-family: 'Noto Nastaliq Urdu', serif; font-size: 19px; line-height: 2.1; text-align: right; color: {t['ink_900']}; margin: 4px 0 12px; }}
   .st-key-sb_bar .stButton button > div {{ flex-direction: column; gap: 2px; }}

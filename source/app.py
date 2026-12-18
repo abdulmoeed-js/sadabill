@@ -177,7 +177,7 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
             render_qa(ext, key)
 
 
-def action_bar(ext: Extraction) -> None:
+def action_bar(ext: Extraction, key: str) -> None:
     """Fixed to the bottom of the screen, in thumb reach: the whole bill in Urdu, Ask, New bill.
 
     L2 + L1: the Urdu story plays in the server voice when one is set up, else the phone's."""
@@ -187,17 +187,9 @@ def action_bar(ext: Extraction) -> None:
         listen_col, ask_col, new_col = st.columns(3)
         listen_col.markdown(say_button(story, "ur-PK", "سنیں", src=clip.data_url if clip else None),
                             unsafe_allow_html=True)
-        ask_col.markdown(af.ask_link(), unsafe_allow_html=True)
+        ask_col.button("Ask", key="sb_ask_bar", icon=":material/mic:",
+                       on_click=lambda: st.session_state.update({f"sb_chat_open_{key}": True}))
         new_col.button("New bill", key="sb_new", icon=":material/add:", on_click=new_bill)
-
-
-def _ask_about_part(key: str, by_label: dict) -> None:
-    """A tapped part of the money split becomes the question, and is answered straight away."""
-    picked = st.session_state.get(f"sb_parts_{key}")
-    if picked:
-        st.session_state[f"question_{key}"] = by_label[picked]
-        st.session_state[f"auto_ask_{key}"] = True
-        st.session_state[f"sb_parts_{key}"] = None  # so the same part can be tapped again later
 
 
 def render_full_details(ext: Extraction, photo_html: str | None = None) -> None:
@@ -250,67 +242,93 @@ def render_full_details(ext: Extraction, photo_html: str | None = None) -> None:
             st.caption(f"Reader's notes: {ext.notes}")
 
 
-def _ask_chip(key: str) -> None:
-    """A tapped quick-question chip asks its full question straight away."""
-    picked = st.session_state.get(f"sb_chips_{key}")
+def _ask_from_chip(key: str, widget: str, questions: dict) -> None:
+    """A tapped chip (inline or in the chat) becomes the next question, and the chat opens to answer it."""
+    picked = st.session_state.get(widget)
     if picked:
-        st.session_state[f"question_{key}"] = widgets.STARTER_CHIPS[picked]
-        st.session_state[f"auto_ask_{key}"] = True
-        st.session_state[f"sb_chips_{key}"] = None
+        st.session_state[f"pending_{key}"] = questions[picked]
+        st.session_state[f"sb_chat_open_{key}"] = True
+        st.session_state[widget] = None  # so the same chip can be tapped again later
 
 
-def render_qa(ext: Extraction, key: str) -> None:
-    """Questions stay available (the brief requires them) but fold into one small button under the results.
+def _send_typed(key: str) -> None:
+    typed = st.session_state.get(f"question_{key}", "").strip()
+    if typed:
+        st.session_state[f"pending_{key}"] = typed
+        st.session_state[f"question_{key}"] = ""
 
-    An answer, including one started by tapping a part of the money split, shows above the button."""
-    question = st.session_state.get(f"question_{key}", "")
-    if st.session_state.pop(f"auto_ask_{key}", False) and question.strip():
-        _answer(ext, key, question)
-    result = st.session_state.get(f"answer_{key}")
-    if result:
-        st.markdown(f'<div class="sb-q">{escape(result["question"])}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="sb-answer" role="status">{escape(result["answer"])}</div>', unsafe_allow_html=True)
-        if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
-            spoken = speakable_ur(result["answer"])
-            clip = voice.speak(spoken, "ur-PK")
-            components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
-                                                 audio_src=clip.data_url if clip else None), height=52)
-        else:
-            components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
-        if result.get("calculations"):
-            with st.expander("How this was calculated"):
-                for c in result["calculations"]:
-                    st.markdown(f"- {c.get('purpose') or 'Calculation'}: `{c['expression']}` → {c['result']}")
-    with st.container(key=f"sb_askwrap_{key}"):
-        # The bar's Ask button jumps here. Chips answer in one tap; the mic and the box take anything else.
-        st.subheader("Ask a question", anchor="sb-ask")  # st.markdown drops id attributes; anchor= keeps it
-        parts = widgets.part_questions(widgets.money_split(ext.level1))
-        chips = list(widgets.STARTER_CHIPS)
-        st.pills("Quick questions", chips, key=f"sb_chips_{key}",
-                 label_visibility="collapsed", on_change=_ask_chip, args=(key,))
-        if parts:
-            by_label = {p["label"]: p["question"] for p in parts}
-            st.pills("Ask about a part of the bill", list(by_label), key=f"sb_parts_{key}",
-                     on_change=_ask_about_part, args=(key, by_label))
-        # S1: speak the question (Urdu or English). The words heard fill the box, to check before asking.
+
+def _chat_turn(turn: dict) -> None:
+    """One question and its answer as chat bubbles, with a listen button in the answer's own language."""
+    result = turn
+    st.markdown(af.bubble(result["question"], mine=True), unsafe_allow_html=True)
+    st.markdown(af.bubble(result["answer"]), unsafe_allow_html=True)
+    if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
+        spoken = speakable_ur(result["answer"])
+        clip = voice.speak(spoken, "ur-PK")
+        components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
+                                             audio_src=clip.data_url if clip else None), height=52)
+    else:
+        components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
+    if result.get("calculations"):
+        with st.expander("How this was calculated"):
+            for c in result["calculations"]:
+                st.markdown(f"- {c.get('purpose') or 'Calculation'}: `{c['expression']}` → {c['result']}")
+
+
+@st.dialog("Ask SadaBill", width="medium", icon=":material/forum:")
+def chat_panel(ext: Extraction, key: str) -> None:
+    """Direction B's chat, opened from the bar or a chip: answers as bubbles, chips, the mic and a text box.
+
+    Runs as a fragment, so asking only redraws the panel and the panel stays open."""
+    history = st.session_state.setdefault(f"chat_{key}", [])
+    pending = st.session_state.pop(f"pending_{key}", None)
+    if pending:
+        result = _answer(ext, pending)
+        if result:
+            history.append(result)
+    st.markdown(af.chat_intro(), unsafe_allow_html=True)
+    for turn in history:
+        _chat_turn(turn)
+    parts = widgets.part_questions(widgets.money_split(ext.level1))
+    part_chips = {p["label"]: p["question"] for p in parts}
+    chips = {**{k: v for k, v in widgets.STARTER_CHIPS.items() if k.rstrip("?") not in part_chips}, **part_chips}
+    st.pills("Quick questions", list(chips), key=f"sb_chatchips_{key}", label_visibility="collapsed",
+             on_change=_ask_from_chip, args=(key, f"sb_chatchips_{key}", chips))
+    with st.container(key=f"sb_composer_{key}"):
+        # S1: speak the question (Urdu or English). The words heard fill the box, to check before sending.
         heard = speech_ui.mic_input(f"sb_mic_{key}")
         if heard:
             st.session_state[f"question_{key}"] = heard.text
-        typed = st.text_input("Your question", key=f"question_{key}",
-                              placeholder="Or type your own question, in English or اردو",
-                              label_visibility="collapsed")
-        if st.button("Ask · پوچھیں", type="primary", key=f"ask_{key}") and typed.strip():
-            _answer(ext, key, typed)
-            st.rerun()
+        st.text_input("Your question", key=f"question_{key}", placeholder="Type in English or اردو",
+                      label_visibility="collapsed")
+        st.button("Send · بھیجیں", type="primary", key=f"ask_{key}", on_click=_send_typed, args=(key,),
+                  width="stretch")
 
 
-def _answer(ext: Extraction, key: str, question: str) -> None:
+def render_qa(ext: Extraction, key: str) -> None:
+    """Questions (the brief requires them) live in the chat panel. On the page: one-tap chips that open it."""
+    with st.container(key=f"sb_askwrap_{key}"):
+        st.subheader("Ask a question", anchor="sb-ask")
+        st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}", label_visibility="collapsed",
+                 on_change=_ask_from_chip, args=(key, f"sb_chips_{key}", widgets.STARTER_CHIPS))
+        st.button("Chat with SadaBill · بات کریں", key=f"sb_openchat_{key}", icon=":material/mic:",
+                  on_click=lambda: st.session_state.update({f"sb_chat_open_{key}": True}))
+
+
+def open_chat_if_asked(ext: Extraction, key: str) -> None:
+    if st.session_state.pop(f"sb_chat_open_{key}", False):
+        chat_panel(ext, key)
+
+
+def _answer(ext: Extraction, question: str) -> dict | None:
     try:
         with st.spinner("Working out the answer from your bill..."):
             deploy.check_budget(st.session_state, "questions")
-            st.session_state[f"answer_{key}"] = answer_question(ext, question)
+            return answer_question(ext, question)
     except FRIENDLY_ERRORS + (ValueError,) as exc:
         st.error(str(exc))
+        return None
 
 
 def start_screen() -> None:
@@ -369,7 +387,8 @@ def results_screen(key: str) -> None:
     photo_html = ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded electricity bill. "
                                "Its details are listed above as text.") if image is not None else None
     render_full_details(ext, photo_html)
-    action_bar(ext)
+    action_bar(ext, key)
+    open_chat_if_asked(ext, key)
 
 
 # ---------- compare tab ----------

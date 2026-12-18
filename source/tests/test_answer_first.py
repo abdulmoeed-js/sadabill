@@ -53,7 +53,7 @@ def test_bento_tiles_and_missing_units():
 def test_bar_is_in_thumb_reach_and_wired():
     css = ui_theme.css()
     assert ".st-key-sb_bar {" in css and "position: fixed" in css
-    assert 'href="#sb-ask"' in af.ask_link() and 'st.subheader("Ask a question", anchor="sb-ask")' in APP
+    assert 'ask_col.button("Ask"' in APP and "open_chat_if_asked(ext, key)" in APP
     assert 'with st.container(key="sb_bar")' in APP and 'on_click=new_bill' in APP
     assert "bill_story_ur(ext.level1, ext.history)" in APP
 
@@ -61,3 +61,11 @@ def test_bar_is_in_thumb_reach_and_wired():
 def test_reading_starts_on_upload_and_results_replace_start():
     assert "Explain Bill" not in APP and "st.tabs(" not in APP
     assert APP.index("results_screen(st.session_state") < APP.index("start_screen()\n")
+
+
+def test_chat_panel_bubbles_and_wiring():
+    me, bot = af.bubble("Why so high?", mine=True), af.bubble("آپ کا بل زیادہ ہے")
+    assert "sb-bub-me" in me and "You asked" in me
+    assert 'lang="ur" dir="rtl"' in bot and 'role="status"' in bot and "SadaBill answered" in bot
+    assert "<script" not in af.bubble("<script>x</script>")
+    assert '@st.dialog("Ask SadaBill"' in APP and 'st.session_state.pop(f"pending_{key}", None)' in APP
