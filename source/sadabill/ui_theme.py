@@ -313,12 +313,25 @@ BRIDGE_FILL = {"energy": TOKENS["forest_900"], "other": TOKENS["lime_700"], "tax
                "credit": TOKENS["lime_500"], "adjust": TOKENS["ink_400"]}
 
 
+def _axis_label(text: str, cx: float, y: float, size: int, room: float, fill: str, weight: int) -> str:
+    """An axis label under a bar. Wraps onto a second line when it would run into the next bar's label."""
+    words, lines = text.split(), []
+    if len(text) * size * 0.56 > room and len(words) > 1:
+        cut = max(range(1, len(words)), key=lambda i: -abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
+        lines = [" ".join(words[:cut]), " ".join(words[cut:])]
+    else:
+        lines = [text]
+    spans = "".join(f'<tspan x="{cx:.1f}" dy="{0 if i == 0 else size + 2}">{escape(t)}</tspan>' for i, t in enumerate(lines))
+    return (f'<text x="{cx:.1f}" y="{y:.1f}" text-anchor="middle" font-size="{size}" font-weight="{weight}" '
+            f'fill="{fill}">{spans}</text>')
+
+
 def _bridge_svg(w: dict, width: int, height: int, font: int, cls: str) -> str:
     steps = w["steps"]
     n = len(steps) + 1
     pad, gap = 6, (16 if width > 400 else 8)
     bw = (width - 2 * pad - gap * (n - 1)) / n
-    base = height - 34
+    base = height - 44
     running, peak = 0.0, 0.0
     for s in steps:
         running += s["value"]
@@ -338,8 +351,7 @@ def _bridge_svg(w: dict, width: int, height: int, font: int, cls: str) -> str:
                    f'width="{bw:.1f}" height="{h:.1f}" rx="5" fill="{fill}"{stroke}/>')
         out.append(f'<text x="{x + bw / 2:.1f}" y="{y(top) - 7:.1f}" text-anchor="middle" font-size="{font}" '
                    f'font-weight="700" fill="{TOKENS["ink_900"]}">{escape(s["text"])}</text>')
-        out.append(f'<text x="{x + bw / 2:.1f}" y="{base + font + 7:.1f}" text-anchor="middle" font-size="{font - 1}" '
-                   f'fill="{TOKENS["ink_600"]}">{escape(s["label"])}</text>')
+        out.append(_axis_label(s["label"], x + bw / 2, base + font + 7, font - 1, bw, TOKENS["ink_600"], 400))
         run = b
         nx = x + bw + gap
         out.append(f'<line x1="{x + bw:.1f}" x2="{nx:.1f}" y1="{y(run):.1f}" y2="{y(run):.1f}" '
@@ -350,8 +362,8 @@ def _bridge_svg(w: dict, width: int, height: int, font: int, cls: str) -> str:
                f'stroke="{TOKENS["forest_900"]}" stroke-width="2"/>')
     out.append(f'<text x="{x + bw / 2:.1f}" y="{y(w["total"]) - 7:.1f}" text-anchor="middle" font-size="{font + 1}" '
                f'font-weight="800" fill="{TOKENS["forest_900"]}">{escape(w["total_text"])}</text>')
-    out.append(f'<text x="{x + bw / 2:.1f}" y="{base + font + 7:.1f}" text-anchor="middle" font-size="{font - 1}" '
-               f'font-weight="700" fill="{TOKENS["ink_900"]}">{escape("This month" if width < 400 else w["total_label"])}</text>')
+    out.append(_axis_label("This month" if width < 400 else w["total_label"], x + bw / 2, base + font + 7, font - 1, bw,
+                           TOKENS["ink_900"], 700))
     out.append(f'<line x1="0" x2="{width}" y1="{base}" y2="{base}" stroke="{TOKENS["ring"]}"/>')
     return (f'<svg class="{cls}" viewBox="0 0 {width} {height}" width="100%" aria-hidden="true" '
             f'focusable="false">{"".join(out)}</svg>')
@@ -533,6 +545,11 @@ def _motion_css(t: dict) -> str:
     for k, v in t.items():
         out = out.replace(f"@{k}@", v)
     return out
+
+
+def _af_css() -> str:
+    from .answer_first import css as af_css  # imported here: answer_first imports this module
+    return af_css()
 
 
 def css() -> str:
@@ -754,6 +771,7 @@ def css() -> str:
     .stTabs [role="tab"] {{ flex: 1; padding: 10px 12px; justify-content: center; }}
     .stTabs [role="tab"] p {{ font-size: 14px; }}
   }}
+{_af_css()}
 </style>
 """
     return "\n".join(line for line in block.splitlines() if line.strip())

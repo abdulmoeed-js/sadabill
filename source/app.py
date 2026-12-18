@@ -26,6 +26,7 @@ from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
 from sadabill.llm import ModelError
 from sadabill import ui_theme as ui
 from sadabill import widgets
+from sadabill import answer_first as af
 from sadabill.ui_theme import css
 from sadabill.upload import bill_upload
 from sadabill.urdu import bill_story_ur, is_urdu_script, speakable_ur
@@ -62,18 +63,21 @@ has_key = bool(settings and settings.has_api_key)
 if st.session_state.get("large_text"):
     st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
-st.markdown(ui.hero_compact(compact=True), unsafe_allow_html=True)
-if settings_error:
-    st.error(settings_error)
-elif not has_key:
-    st.warning("The bill reader isn't set up on this server yet." if PUBLIC else
-               "No Anthropic key: copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then restart.")
+
+
+def setup_notice() -> None:
+    if settings_error:
+        st.error(settings_error)
+    elif not has_key:
+        st.warning("The bill reader isn't set up on this server yet." if PUBLIC else
+                   "No Anthropic key: copy `source/.env.example` to `source/.env`, set `ANTHROPIC_API_KEY`, then "
+                   "restart.")
 
 
 def settings_panel() -> None:
     """Footer: one plain trust line, and a folded panel with larger text, privacy, setup and accessibility."""
-    st.markdown(ui.footer_note(), unsafe_allow_html=True)
     with st.container(key="sb_settings"), st.expander("Display settings, privacy & about"):
+        st.markdown(ui.footer_note(), unsafe_allow_html=True)
         st.toggle("Larger text", key="large_text", help="Makes all text and buttons about 20% bigger.")
         rows = [ui.row("shield", "What we never read", "Names, addresses, CNIC, account, reference, consumer and "
                        "meter numbers"),
@@ -95,11 +99,27 @@ def read_bill(image):
     return extract_bill(image, settings=settings)
 
 
-if PUBLIC:
-    tab_decode, tab_compare = st.tabs(["Read a bill", "Compare"])
-    tab_batch = None
-else:
-    tab_decode, tab_compare, tab_batch = st.tabs(["Read a bill", "Compare", "Batch (CSV)"])
+# One job per screen: start (snap a bill) -> results. Compare and Batch are side trips with a way back.
+MODE = st.session_state.get("sb_mode", "read")
+if PUBLIC and MODE == "batch":
+    MODE = "read"
+
+
+def go(mode: str) -> None:
+    st.session_state["sb_mode"] = mode
+
+
+def new_bill() -> None:
+    """Back to the start screen with an empty uploader (a fresh key, so the old photo's chip is gone)."""
+    st.session_state.pop("sb_current", None)
+    st.session_state["sb_nonce"] = st.session_state.get("sb_nonce", 0) + 1
+    st.session_state["sb_mode"] = "read"
+
+
+def back_bar(title: str) -> None:
+    with st.container(key="sb_head"):  # same header row as the results screen
+        st.markdown(af.brand_bar() + f'<h1 class="sb-sr-only">{escape(title)}</h1>', unsafe_allow_html=True)
+        st.button("Back", key=f"sb_back_{title}", icon=":material/arrow_back:", on_click=go, args=("read",))
 
 
 # ---------- decode tab ----------
@@ -135,7 +155,7 @@ def _row_listen(line_type: str, label: str | None, credit: bool) -> str:
 
 
 def render_details(ext: Extraction, key: str | None = None) -> None:
-    """Four widgets every bill gets, then one folded section with everything else on the bill."""
+    """Answer first: what to pay and by when, two bento tiles, then the bridge chart (beside them on desktop)."""
     l1 = ext.level1
     amount, usage = widgets.amount_due(l1, ext.checks, ext.flagged), widgets.usage(l1, ext.history)
     summary = a11y.spoken_summary(amount, usage)
@@ -145,36 +165,38 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
         st.markdown(a11y.announce_html("Bill read. " + summary + " Details follow."), unsafe_allow_html=True)
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
-    st.markdown(ui.amount_card(amount, facts=widgets.key_facts(l1, amount)), unsafe_allow_html=True)
-    # L2 + L1: the whole bill as a short Urdu story, in the server voice when one is set up, else the phone's.
-    story = bill_story_ur(l1, ext.history)
-    clip = voice.speak(story, "ur-PK")
-    components.html(a11y.listen_buttons_html(summary, story, ur_audio=clip.data_url if clip else None), height=52)
-    if ext.flagged:
-        st.warning("Check these against the paper bill:\n\n"
-                   + "\n".join(f"- {a11y.plain_message(c['message'])}" for c in ext.flagged))
-    left, right = st.columns([3, 2], gap="small")
+    speech_ui.enable_say_buttons()
+    left, right = st.columns([5, 6], gap="large")
     with left:
-        st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
+        listen_en = say_button(summary, "en-PK", "Listen")
+        st.markdown(af.answer_card(amount, widgets.key_facts(l1, amount), listen_en), unsafe_allow_html=True)
+        st.markdown(af.bento(usage, widgets.gauge(usage), widgets.money_split(l1)), unsafe_allow_html=True)
     with right:
-        # The late amount now has its own tile in the amount card, so the separate late-fee card is gone.
-        st.markdown(ui.gauge_card(usage, widgets.gauge(usage)), unsafe_allow_html=True)
+        st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
+        if key:
+            render_qa(ext, key)
 
 
-def _ask_about_part(key: str, by_label: dict) -> None:
-    """A tapped part of the money split becomes the question, and is answered straight away."""
-    picked = st.session_state.get(f"sb_parts_{key}")
-    if picked:
-        st.session_state[f"question_{key}"] = by_label[picked]
-        st.session_state[f"auto_ask_{key}"] = True
-        st.session_state[f"sb_parts_{key}"] = None  # so the same part can be tapped again later
+def action_bar(ext: Extraction, key: str) -> None:
+    """Fixed to the bottom of the screen, in thumb reach: the whole bill in Urdu, Ask, New bill.
+
+    L2 + L1: the Urdu story plays in the server voice when one is set up, else the phone's."""
+    story = bill_story_ur(ext.level1, ext.history)
+    clip = voice.speak(story, "ur-PK")
+    with st.container(key="sb_bar"):
+        listen_col, ask_col, new_col = st.columns(3)
+        listen_col.markdown(say_button(story, "ur-PK", "سنیں", src=clip.data_url if clip else None),
+                            unsafe_allow_html=True)
+        ask_col.button("Ask", key="sb_ask_bar", icon=":material/mic:",
+                       on_click=lambda: st.session_state.update({f"sb_chat_open_{key}": True}))
+        new_col.button("New bill", key="sb_new", icon=":material/add:", on_click=new_bill)
 
 
-def render_full_details(ext: Extraction) -> None:
-    """Every line, reading and date on the bill. Folded by default so the first view stays short."""
+def render_full_details(ext: Extraction, photo_html: str | None = None) -> None:
+    """Every line, reading and date on the bill, plus the photo. Folded by default so the first view stays short."""
     l1 = ext.level1
     usage_w = widgets.usage(l1, ext.history)
-    with st.expander("Full bill details: every charge, tax, reading and date"):
+    with st.expander("All charges, readings and the bill photo", icon=":material/list_alt:"):
         month = nice_date(l1["bill_month"]) if l1["bill_month"] else None
         summary = " · ".join(str(v) for v in (l1["provider"], l1["tariff"], month) if v) or "Your bill"
         if l1["sanctioned_load_kw"] is not None:
@@ -212,130 +234,171 @@ def render_full_details(ext: Extraction) -> None:
             ui.row("gauge", "Meter read on", value=nice_date(l1.get("reading_date"))),
             ui.row("calendar", "Bill issued on", value=nice_date(l1.get("issue_date"))),
         ]), unsafe_allow_html=True)
+        st.markdown(ui.section_label("Your bill in Urdu") + '<p class="sb-af-story" lang="ur" dir="rtl">'
+                    + escape(bill_story_ur(l1, ext.history)) + "</p>", unsafe_allow_html=True)
+        checks = widgets.check_list(ext.checks)
+        if checks:  # the maths checks live here, not as a label on the answer card
+            st.markdown(ui.section_label("Maths checks") + ui.rows([
+                ui.row("check" if c["ok"] else "alert", c["label"],
+                       None if c["ok"] else "Check this against the paper bill") for c in checks]),
+                unsafe_allow_html=True)
+        if photo_html:
+            st.markdown(ui.section_label("Bill photo") + photo_html, unsafe_allow_html=True)
         if ext.notes:
             st.caption(f"Reader's notes: {ext.notes}")
 
 
-def _ask_chip(key: str) -> None:
-    """A tapped quick-question chip asks its full question straight away."""
-    picked = st.session_state.get(f"sb_chips_{key}")
+def _ask_from_chip(key: str, widget: str, questions: dict) -> None:
+    """A tapped chip (inline or in the chat) becomes the next question, and the chat opens to answer it."""
+    picked = st.session_state.get(widget)
     if picked:
-        st.session_state[f"question_{key}"] = widgets.STARTER_CHIPS[picked]
-        st.session_state[f"auto_ask_{key}"] = True
-        st.session_state[f"sb_chips_{key}"] = None
+        st.session_state[f"pending_{key}"] = questions[picked]
+        st.session_state[f"sb_chat_open_{key}"] = True
+        st.session_state[widget] = None  # so the same chip can be tapped again later
+
+
+def _send_typed(key: str) -> None:
+    typed = st.session_state.get(f"question_{key}", "").strip()
+    if typed:
+        st.session_state[f"pending_{key}"] = typed
+        st.session_state[f"question_{key}"] = ""
+
+
+def _chat_turn(turn: dict) -> None:
+    """One question and its answer as chat bubbles, with a listen button in the answer's own language."""
+    result = turn
+    st.markdown(af.bubble(result["question"], mine=True), unsafe_allow_html=True)
+    st.markdown(af.bubble(result["answer"]), unsafe_allow_html=True)
+    if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
+        spoken = speakable_ur(result["answer"])
+        clip = voice.speak(spoken, "ur-PK")
+        components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
+                                             audio_src=clip.data_url if clip else None), height=52)
+    else:
+        components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
+    if result.get("calculations"):
+        with st.expander("How this was calculated"):
+            for c in result["calculations"]:
+                st.markdown(f"- {c.get('purpose') or 'Calculation'}: `{c['expression']}` → {c['result']}")
+
+
+@st.dialog("Ask SadaBill", width="medium", icon=":material/forum:")
+def chat_panel(ext: Extraction, key: str) -> None:
+    """Direction B's chat, opened from the bar or a chip: answers as bubbles, chips, the mic and a text box.
+
+    Runs as a fragment, so asking only redraws the panel and the panel stays open."""
+    history = st.session_state.setdefault(f"chat_{key}", [])
+    pending = st.session_state.pop(f"pending_{key}", None)
+    if pending:
+        result = _answer(ext, pending)
+        if result:
+            history.append(result)
+    st.markdown(af.chat_intro(), unsafe_allow_html=True)
+    for turn in history:
+        _chat_turn(turn)
+    parts = widgets.part_questions(widgets.money_split(ext.level1))
+    part_chips = {p["label"]: p["question"] for p in parts}
+    chips = {**{k: v for k, v in widgets.STARTER_CHIPS.items() if k.rstrip("?") not in part_chips}, **part_chips}
+    st.pills("Quick questions", list(chips), key=f"sb_chatchips_{key}", label_visibility="collapsed",
+             on_change=_ask_from_chip, args=(key, f"sb_chatchips_{key}", chips))
+    with st.container(key=f"sb_composer_{key}"):
+        # S1: speak the question (Urdu or English). The words heard fill the box, to check before sending.
+        heard = speech_ui.mic_input(f"sb_mic_{key}")
+        if heard:
+            st.session_state[f"question_{key}"] = heard.text
+        st.text_input("Your question", key=f"question_{key}", placeholder="Type in English or اردو",
+                      label_visibility="collapsed")
+        st.button("Send · بھیجیں", type="primary", key=f"ask_{key}", on_click=_send_typed, args=(key,),
+                  width="stretch")
 
 
 def render_qa(ext: Extraction, key: str) -> None:
-    """Questions stay available (the brief requires them) but fold into one small button under the results.
-
-    An answer, including one started by tapping a part of the money split, shows above the button."""
-    question = st.session_state.get(f"question_{key}", "")
-    if st.session_state.pop(f"auto_ask_{key}", False) and question.strip():
-        _answer(ext, key, question)
-    result = st.session_state.get(f"answer_{key}")
-    if result:
-        st.markdown(f'<div class="sb-q">{escape(result["question"])}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="sb-answer" role="status">{escape(result["answer"])}</div>', unsafe_allow_html=True)
-        if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
-            spoken = speakable_ur(result["answer"])
-            clip = voice.speak(spoken, "ur-PK")
-            components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
-                                                 audio_src=clip.data_url if clip else None), height=52)
-        else:
-            components.html(a11y.read_aloud_html(result["answer"], label="Read the answer aloud"), height=52)
-        if result.get("calculations"):
-            with st.expander("How this was calculated"):
-                for c in result["calculations"]:
-                    st.markdown(f"- {c.get('purpose') or 'Calculation'}: `{c['expression']}` → {c['result']}")
+    """Questions (the brief requires them) live in the chat panel. On the page: one-tap chips that open it."""
     with st.container(key=f"sb_askwrap_{key}"):
-        with st.expander("Ask a question", icon=":material/forum:"):
-            st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}",
-                     label_visibility="collapsed", on_change=_ask_chip, args=(key,))
-            parts = widgets.part_questions(widgets.money_split(ext.level1))
-            if parts:
-                by_label = {p["label"]: p["question"] for p in parts}
-                st.pills("Ask about a part of the bill", list(by_label), key=f"sb_parts_{key}",
-                         on_change=_ask_about_part, args=(key, by_label))
-            # S1: speak the question (Urdu or English). The words heard fill the box, to check before asking.
-            heard = speech_ui.mic_input(f"sb_mic_{key}")
-            if heard:
-                st.session_state[f"question_{key}"] = heard.text
-            typed = st.text_input("Your question", key=f"question_{key}",
-                                  placeholder="Or type your own question, in English or اردو",
-                                  label_visibility="collapsed")
-            if st.button("Ask · پوچھیں", type="primary", key=f"ask_{key}") and typed.strip():
-                _answer(ext, key, typed)
-                st.rerun()
+        st.subheader("Ask a question", anchor="sb-ask")
+        st.pills("Quick questions", list(widgets.STARTER_CHIPS), key=f"sb_chips_{key}", label_visibility="collapsed",
+                 on_change=_ask_from_chip, args=(key, f"sb_chips_{key}", widgets.STARTER_CHIPS))
+        st.button("Chat with SadaBill · بات کریں", key=f"sb_openchat_{key}", icon=":material/mic:",
+                  on_click=lambda: st.session_state.update({f"sb_chat_open_{key}": True}))
 
 
-def _answer(ext: Extraction, key: str, question: str) -> None:
+def open_chat_if_asked(ext: Extraction, key: str) -> None:
+    if st.session_state.pop(f"sb_chat_open_{key}", False):
+        chat_panel(ext, key)
+
+
+def _answer(ext: Extraction, question: str) -> dict | None:
     try:
         with st.spinner("Working out the answer from your bill..."):
             deploy.check_budget(st.session_state, "questions")
-            st.session_state[f"answer_{key}"] = answer_question(ext, question)
+            return answer_question(ext, question)
     except FRIENDLY_ERRORS + (ValueError,) as exc:
         st.error(str(exc))
+        return None
 
 
-with tab_decode:
-    upload_col, image_col = st.columns([1, 1])
-    with upload_col:
-        with st.container(key="sb_upcard"):
-            # Sent over the websocket, not Streamlit's upload endpoint, which 400s on multi-instance hosts.
-            uploaded = bill_upload("sb_upload", "Upload Bill", on_dark=True)
-            if not uploaded:  # once a photo is chosen the limits are old news
-                st.markdown('<p class="sb-up-help">20 MB per file<br>Formats: JPG, PNG, WEBP</p>',
-                            unsafe_allow_html=True)
+def start_screen() -> None:
+    """Headline, three promised answers, and one big action in the thumb zone. Reading starts on upload."""
+    st.markdown(af.brand_bar(), unsafe_allow_html=True)
+    setup_notice()
+    start = st.container(key="sb_start")
+    left, right = start.columns([6, 5], gap="large", vertical_alignment="center")
+    hero = left.empty()
+    hero.markdown(af.start_hero(), unsafe_allow_html=True)
+    nonce = st.session_state.get("sb_nonce", 0)
+    with right, st.container(key="sb_startcta"):
+        # Sent over the websocket, not Streamlit's upload endpoint, which 400s on multi-instance hosts.
+        uploaded = bill_upload("sb_upload" if nonce == 0 else f"sb_upload_{nonce}", "Snap or upload your bill")
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
             choice = st.selectbox("Or pick a training bill", ["(none)"] + [p.name for p in samples])
             sample = next((p for p in samples if p.name == choice), None)
-    with image_col:
-        photo_slot = st.empty()
+        cols = st.columns(2 if PUBLIC else 3)
+        cols[0].button("Compare 2 bills", key="sb_go_compare", on_click=go, args=("compare",), width="stretch")
+        with cols[1], st.popover("Photo tips", width="stretch"):
+            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
+        if not PUBLIC:
+            cols[2].button("Batch (CSV)", key="sb_go_batch", on_click=go, args=("batch",), width="stretch")
 
     data = uploaded.getvalue() if uploaded else (sample.read_bytes() if sample else None)
-    if data:
-        photo_slot.markdown(ui.photo_frame(state="loading"), unsafe_allow_html=True)
+    if not data:
+        return
+    try:
+        image = prepare_image(data)
+    except ImageError as exc:
+        st.error(str(exc))
+        return
+    key = image.sha256[:16]
+    if not st.session_state.get(f"ext_{key}"):
+        hero.markdown(ui.reading_card(), unsafe_allow_html=True)
         try:
-            image = prepare_image(data)
-        except ImageError as exc:
-            photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
+            st.session_state[f"ext_{key}"] = read_bill(image)
+        except FRIENDLY_ERRORS as exc:
+            hero.markdown(af.start_hero(), unsafe_allow_html=True)
             st.error(str(exc))
-            image = None
-        if image:
-            key = image.sha256[:16]
-            photo_html = ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded electricity bill. "
-                                       "Its details are listed below as text.")
-            with photo_slot.container():
-                # Once read, fold the photo away so the results come first on a phone.
-                if st.session_state.get(f"ext_{key}"):
-                    with st.expander("Show the bill photo"):
-                        st.markdown(photo_html, unsafe_allow_html=True)
-                else:
-                    st.markdown(photo_html, unsafe_allow_html=True)
-                if image.looks_blurry:
-                    st.warning(a11y.BLURRY_MESSAGE)
-            with upload_col:
-                if st.button("Explain Bill", key="sb_explain", type="primary", width="stretch"):
-                    waiting = st.empty()
-                    waiting.markdown(ui.reading_card(), unsafe_allow_html=True)
-                    try:
-                        st.session_state[f"ext_{key}"] = read_bill(image)
-                        st.rerun()  # redraw with the photo folded away and the results first
-                    except FRIENDLY_ERRORS as exc:
-                        waiting.empty()
-                        st.error(str(exc))
-            ext = st.session_state.get(f"ext_{key}")
-            if ext:
-                render_details(ext, key)
-                render_qa(ext, key)
-                render_full_details(ext)
-    else:
-        photo_slot.markdown(ui.photo_frame(state="empty"), unsafe_allow_html=True)
-    with upload_col:  # after Explain Bill, so the two main actions sit together
-        with st.container(key="sb_tips"), st.expander("Tips for a clear photo"):
-            st.markdown("\n".join(f"- {tip}" for tip in a11y.PHOTO_TIPS))
+            return
+    st.session_state["sb_current"] = key
+    st.session_state[f"img_{key}"] = image
+    st.rerun()  # redraw as the results screen
+
+
+def results_screen(key: str) -> None:
+    ext, image = st.session_state[f"ext_{key}"], st.session_state.get(f"img_{key}")
+    amount = widgets.amount_due(ext.level1, ext.checks, ext.flagged)
+    # One header row: brand and bill on the left, actions on the right on desktop.
+    # On a phone the actions float in the thumb zone instead (fixed position, CSS).
+    with st.container(key="sb_head"):
+        st.markdown(af.brand_bar(amount["context"]) + '<h1 class="sb-sr-only">Your bill, explained</h1>',
+                    unsafe_allow_html=True)
+        action_bar(ext, key)
+    if image is not None and image.looks_blurry:
+        st.warning(a11y.BLURRY_MESSAGE)
+    render_details(ext, key)  # includes the Ask section, beside the answer on desktop
+    photo_html = ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded electricity bill. "
+                               "Its details are listed above as text.") if image is not None else None
+    render_full_details(ext, photo_html)
+    open_chat_if_asked(ext, key)
 
 
 # ---------- compare tab ----------
@@ -394,13 +457,13 @@ def render_compare(ext_a: Extraction, ext_b: Extraction) -> None:
                    "only one bill show PKR 0 on the other.")
 
 
-with tab_compare:
-    st.markdown(ui.section_label("Compare two bills"), unsafe_allow_html=True)
+def compare_screen() -> None:
+    back_bar("Compare two bills")
     st.caption("Upload two bills, for example last month and this month, to see what changed and why.")
     col_a, col_b = st.columns(2)
     exts = []
     for col, label, slot in ((col_a, "First bill", "a"), (col_b, "Second bill", "b")):
-        with col:
+        with col, st.container(key=f"sb_cmpcard_{slot}"):  # one card per bill, same card as the results
             st.markdown(f"**{label}**")
             up = bill_upload(f"cmp_up_{slot}", f"Upload {label.lower()}")
             if up:
@@ -436,35 +499,48 @@ with tab_compare:
 
 
 # ---------- batch tab ----------
-if tab_batch is not None:
-    with tab_batch:
-        st.markdown("Run the solution on a folder of bills and write `level1.csv` and `level2.csv` from the templates. "
-                    "This is the same code as `python run_batch.py`.")
-        c1, c2, c3 = st.columns(3)
-        bills_dir = Path(c1.text_input("Bills folder", str(REPO_DIR / "data" / "test" / "bills")))
-        templates_dir = Path(c2.text_input("Templates folder", str(REPO_DIR / "data" / "test" / "csv")))
-        out_dir = Path(c3.text_input("Output folder", str(REPO_DIR / "output")))
-        use_cache = st.checkbox("Reuse cached results (faster, no repeat API cost)", value=True)
-        if st.button("Generate results", type="primary"):
-            bar = st.progress(0.0, text="Starting...")
-            try:
-                result = run_batch(bills_dir, templates_dir, out_dir, settings=settings, use_cache=use_cache,
-                                   progress=lambda d, t, m: bar.progress(d / max(t, 1), text=m))
-            except FRIENDLY_ERRORS + (FileNotFoundError, ValueError) as exc:
-                st.error(str(exc))
-            else:
-                bar.progress(1.0, text="Done")
-                if result.ok:
-                    st.success(f"Wrote {result.bills} bills and {result.questions} answers.")
-                for e in result.errors:
-                    st.error(e)
-                for bill_id, msgs in result.flagged.items():
-                    st.warning(f"{bill_id}: " + "; ".join(msgs))
-                problems = validate_outputs(out_dir, templates_dir, expected_l1=None, expected_l2=None)
-                for p in problems:
-                    st.error(f"Format problem: {p}")
-                for path in (result.level1_path, result.level2_path):
-                    st.download_button(f"Download {path.name}", path.read_bytes(), file_name=path.name, mime="text/csv")
-                st.dataframe(pd.read_csv(result.level2_path), hide_index=True, width="stretch")
+def batch_screen() -> None:
+    back_bar("Batch (CSV)")
+    st.markdown("Run the solution on a folder of bills and write `level1.csv` and `level2.csv` from the templates. "
+                "This is the same code as `python run_batch.py`.")
+    c1, c2, c3 = st.columns(3)
+    bills_dir = Path(c1.text_input("Bills folder", str(REPO_DIR / "data" / "test" / "bills")))
+    templates_dir = Path(c2.text_input("Templates folder", str(REPO_DIR / "data" / "test" / "csv")))
+    out_dir = Path(c3.text_input("Output folder", str(REPO_DIR / "output")))
+    use_cache = st.checkbox("Reuse cached results (faster, no repeat API cost)", value=True)
+    if st.button("Generate results", type="primary"):
+        bar = st.progress(0.0, text="Starting...")
+        try:
+            result = run_batch(bills_dir, templates_dir, out_dir, settings=settings, use_cache=use_cache,
+                               progress=lambda d, t, m: bar.progress(d / max(t, 1), text=m))
+        except FRIENDLY_ERRORS + (FileNotFoundError, ValueError) as exc:
+            st.error(str(exc))
+        else:
+            bar.progress(1.0, text="Done")
+            if result.ok:
+                st.success(f"Wrote {result.bills} bills and {result.questions} answers.")
+            for e in result.errors:
+                st.error(e)
+            for bill_id, msgs in result.flagged.items():
+                st.warning(f"{bill_id}: " + "; ".join(msgs))
+            problems = validate_outputs(out_dir, templates_dir, expected_l1=None, expected_l2=None)
+            for p in problems:
+                st.error(f"Format problem: {p}")
+            for path in (result.level1_path, result.level2_path):
+                st.download_button(f"Download {path.name}", path.read_bytes(), file_name=path.name, mime="text/csv")
+            st.dataframe(pd.read_csv(result.level2_path), hide_index=True, width="stretch")
+
+
+# ---------- router ----------
+if MODE == "compare":
+    compare_screen()
+elif MODE == "batch":
+    batch_screen()
+elif st.session_state.get("sb_current") and st.session_state.get(f"ext_{st.session_state['sb_current']}"):
+    results_screen(st.session_state["sb_current"])
+else:
+    start_screen()
 
 settings_panel()
+if MODE == "read" and st.session_state.get("sb_current"):
+    st.markdown('<div class="sb-af-pad" aria-hidden="true"></div>', unsafe_allow_html=True)  # room for the bar

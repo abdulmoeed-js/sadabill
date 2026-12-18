@@ -145,7 +145,7 @@ def test_theme_is_overridable():
 def test_say_button_and_script():
     b = sh.say_button('a "quote" <b>', "ur-PK", "سنیں", src="data:x", css_class="sb-mr-ur")
     assert 'data-text="a &quot;quote&quot; &lt;b&gt;"' in b and 'data-src="data:x"' in b and "sb-say-none" in b
-    assert 'aria-label="Listen in Urdu"' in b
+    assert 'aria-label="سنیں (Listen in Urdu)"' in b
     assert "sb-say-none" not in sh.say_button("hi", "en-PK", "Listen")
     s = sh.say_script()
     assert "window.__sbSay" in s and "button.sb-say" in s
