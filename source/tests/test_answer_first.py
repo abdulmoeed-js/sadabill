@@ -69,3 +69,11 @@ def test_chat_panel_bubbles_and_wiring():
     assert 'lang="ur" dir="rtl"' in bot and 'role="status"' in bot and "SadaBill answered" in bot
     assert "<script" not in af.bubble("<script>x</script>")
     assert '@st.dialog("Ask SadaBill"' in APP and 'st.session_state.pop(f"pending_{key}", None)' in APP
+
+
+def test_answer_card_has_no_maths_check_label():
+    l1, w = _bill("IESCO_0004")
+    w["trust"] = {"text": "1 number to check", "ok": False, "items": []}
+    html = af.answer_card(w, widgets.key_facts(l1, w))
+    assert "to check" not in html and "Maths checked" not in html and "sb-checks" not in html
+    assert '"Maths checks"' in APP

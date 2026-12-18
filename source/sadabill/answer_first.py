@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from html import escape
 
-from .ui_theme import TOKENS, _checks, _count_up, icon
+from .ui_theme import TOKENS, _count_up, icon
 
 T = TOKENS
 
@@ -65,13 +65,11 @@ def answer_card(w: dict, facts: dict, listen_html: str = "") -> str:
         chips.append(f'<span class="sb-af-chip sb-af-chip-late">{icon("alert", 16)}Late: {escape(facts["after"])}'
                      f'<span class="sb-af-ur" lang="ur" dir="rtl">{escape(LABEL_AFTER)}</span></span>')
     carry = f'<p class="sb-af-carry">{escape(w["carry"])}</p>' if w.get("carry") else ""
-    trust = _checks(w["trust"]) if w.get("trust") else ""
     listen = f'<div class="sb-af-listen">{listen_html}</div>' if listen_html else ""
     return (f'<section class="sb-af-hero{" sb-af-covered" if covered else ""}" aria-label="{escape(aria)}">'
             f'<div class="sb-af-top"><span class="sb-af-kicker">{kicker}</span>{listen}</div>'
             f'<div class="sb-af-amt" role="heading" aria-level="2">{big}</div>'
-            f'<div class="sb-af-chips">{"".join(chips)}</div>{carry}'
-            f'<div class="sb-af-foot">{trust}</div></section>')
+            f'<div class="sb-af-chips">{"".join(chips)}</div>{carry}</section>')
 
 
 def _mini_gauge(pct: float | None) -> str:

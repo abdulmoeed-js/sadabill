@@ -169,7 +169,6 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     with left:
         listen_en = say_button(summary, "en-PK", "Listen")
         st.markdown(af.answer_card(amount, widgets.key_facts(l1, amount), listen_en), unsafe_allow_html=True)
-        # A flagged number shows as the amber "N numbers to check" chip in the card; tapping it lists them.
         st.markdown(af.bento(usage, widgets.gauge(usage), widgets.money_split(l1)), unsafe_allow_html=True)
     with right:
         st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
@@ -236,6 +235,12 @@ def render_full_details(ext: Extraction, photo_html: str | None = None) -> None:
         ]), unsafe_allow_html=True)
         st.markdown(ui.section_label("Your bill in Urdu") + '<p class="sb-af-story" lang="ur" dir="rtl">'
                     + escape(bill_story_ur(l1, ext.history)) + "</p>", unsafe_allow_html=True)
+        checks = widgets.check_list(ext.checks)
+        if checks:  # the maths checks live here, not as a label on the answer card
+            st.markdown(ui.section_label("Maths checks") + ui.rows([
+                ui.row("check" if c["ok"] else "alert", c["label"],
+                       None if c["ok"] else "Check this against the paper bill") for c in checks]),
+                unsafe_allow_html=True)
         if photo_html:
             st.markdown(ui.section_label("Bill photo") + photo_html, unsafe_allow_html=True)
         if ext.notes:
