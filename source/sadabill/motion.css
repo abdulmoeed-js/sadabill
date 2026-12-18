@@ -208,15 +208,6 @@
   .sb-top-sub { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; font-weight: 600;
     text-transform: uppercase; letter-spacing: .16em; color: @ink_600@; animation: sb-fade .6s .3s ease both; }
   .sb-top-sub::before, .sb-top-sub::after { content: ""; width: 22px; height: 3px; border-radius: 3px; background: @lime_500@; }
-  /* passcode gate: one centred card; Streamlit's own form hint swapped for ours */
-  .st-key-passcode_form, [data-testid="stForm"] { max-width: 460px; margin: 0 auto; background: @white@;
-    border-radius: @radius_card@; padding: 24px; box-shadow: @shadow_float@; border-top: 5px solid @lime_500@;
-    animation: sb-rise .5s .35s cubic-bezier(.2,.8,.2,1) both; }
-  [data-testid="stForm"] [data-testid="InputInstructions"] { display: none; }
-  .sb-gate-hint { margin: -6px 0 2px; font-size: 14px; color: @ink_600@; }
-  .sb-gate-hint strong { color: @forest_900@; }
-  [data-testid="stForm"] button[data-testid="stBaseButton-primaryFormSubmit"] { min-height: 56px; }
-  [data-testid="stForm"] button[data-testid="stBaseButton-primaryFormSubmit"] p { font-size: 18px; font-weight: 700; }
   /* tabs: the chosen tab in forest green */
   .stTabs [role="tablist"] { margin-left: auto; margin-right: auto; }
   .stTabs [role="tab"][aria-selected="true"] { background: @forest_900@; }
@@ -350,7 +341,7 @@
   .sb-kf-bar b { background: @danger_500@; border-radius: 0 6px 6px 0; min-width: 6px; }
   @media (max-width: 380px) { .sb-kf { grid-template-columns: 1fr; } }
   [data-testid="stElementContainer"]:has(> iframe[data-testid="stIFrame"]) { overflow: visible; }
-  /* compact brand header once past the passcode gate, so the upload and results start higher */
+  /* compact brand header, so the upload and results start higher */
   .sb-top-compact { margin-bottom: 14px; }
   .sb-top-compact .sb-top-mark { width: 56px; height: 56px; border-width: 4px; }
   .sb-top-compact .sb-top-mark svg { width: 30px; height: 30px; }

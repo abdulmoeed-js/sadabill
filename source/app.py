@@ -59,8 +59,7 @@ has_key = bool(settings and settings.has_api_key)
 if st.session_state.get("large_text"):
     st.markdown(a11y.larger_text_css(), unsafe_allow_html=True)
 
-st.markdown(ui.hero_compact(compact=deploy.passcode_ok(st.session_state.get("passcode"))),
-            unsafe_allow_html=True)
+st.markdown(ui.hero_compact(compact=True), unsafe_allow_html=True)
 if settings_error:
     st.error(settings_error)
 elif not has_key:
@@ -85,22 +84,6 @@ def settings_panel() -> None:
         st.markdown(ui.rows(rows), unsafe_allow_html=True)
         st.markdown("**Accessibility**")
         st.write(a11y.ACCESSIBILITY_NOTE)
-
-
-if not deploy.passcode_ok(st.session_state.get("passcode")):
-    with st.form("passcode_form", border=False):
-        st.markdown("### Enter the passcode")
-        st.caption("This shared demo is invite-only. Ask the person who sent you the link for the passcode.")
-        entered = st.text_input("Passcode", type="password")
-        # Streamlit's own "Press Enter to submit form" hint is hidden by CSS and replaced by this line.
-        st.markdown('<p class="sb-gate-hint">Press <strong>Enter SadaBill</strong> below</p>', unsafe_allow_html=True)
-        if st.form_submit_button("Enter SadaBill", type="primary", width="stretch"):
-            st.session_state["passcode"] = entered
-            if deploy.passcode_ok(entered):
-                st.rerun()
-            st.error("That passcode didn't match. Check it and try again.")
-    settings_panel()
-    st.stop()
 
 
 def read_bill(image):

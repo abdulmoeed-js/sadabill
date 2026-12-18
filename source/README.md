@@ -4,7 +4,7 @@ SadaBill reads a K-Electric, LESCO or IESCO electricity bill from a photo or sca
 
 ## Live app and demo
 
-- **Live app:** https://sadabill.vercel.app (the same code as this repo, hosted on Vercel through `index.py` at the repo root; setup in `DEPLOY.md`). To keep API spend in check it asks for a passcode, which is given in the submission notes.
+- **Live app:** https://sadabill.vercel.app (the same code as this repo, hosted on Vercel through `index.py` at the repo root; setup in `DEPLOY.md`). It is open to everyone and opens on the bill upload page; per-visit caps keep API spend in check.
 - **Demo video:** [`demo/demo.mp4`](../demo/demo.mp4), under 3 minutes: starting the app, uploading a bill, the extracted details, answers to questions, and generating `level1.csv` and `level2.csv` for the test bills.
 
 What the app does, beyond the required flow: a one-picture view of how the bill adds up, a usage gauge against the home's own 12-month average, a "Last 12 months" chart, tap-to-explain lines in English or Urdu, Urdu read-aloud of the three key facts (amount by the due date, the due date, the amount after it), a side-by-side comparison of two bills, a phone-first layout, and WCAG 2.2 AA checks (see `ACCESSIBILITY.md`).

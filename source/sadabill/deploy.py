@@ -5,20 +5,17 @@ Locally nothing here changes behaviour. On a host:
   so the same get_settings() works with a secrets file instead of source/.env.
 - SADABILL_PUBLIC=1 hides the batch tab (it reads and writes server folders) and the training-bill picker,
   and caps how many bills and questions one visit can send to the API, so a shared link can't run up cost.
-- SADABILL_PASSCODE, if set, asks for a passcode before the app shows anything.
 """
 
 from __future__ import annotations
 
-import hmac
 import os
 from typing import Any, Mapping
 
 from sadabill.config import ConfigError
 
 ENV_KEYS = ("ANTHROPIC_API_KEY", "EXTRACTION_MODEL", "EXTRACTION_EFFORT", "ANSWER_MODEL", "ANSWER_EFFORT",
-            "ENABLE_REFUSAL_FALLBACK", "SADABILL_PUBLIC", "SADABILL_PASSCODE", "SADABILL_MAX_READS",
-            "SADABILL_MAX_QUESTIONS")
+            "ENABLE_REFUSAL_FALLBACK", "SADABILL_PUBLIC", "SADABILL_MAX_READS", "SADABILL_MAX_QUESTIONS")
 
 
 def load_secrets_into_env(secrets: Mapping[str, Any] | None) -> None:
@@ -36,16 +33,6 @@ def load_secrets_into_env(secrets: Mapping[str, Any] | None) -> None:
 
 def public_mode() -> bool:
     return os.getenv("SADABILL_PUBLIC", "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def passcode() -> str | None:
-    value = os.getenv("SADABILL_PASSCODE", "").strip()
-    return value or None
-
-
-def passcode_ok(entered: str | None) -> bool:
-    expected = passcode()
-    return expected is None or (entered is not None and hmac.compare_digest(entered.strip(), expected))
 
 
 def limit(name: str, default: int) -> int:

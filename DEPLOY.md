@@ -12,7 +12,7 @@ Set `SADABILL_PUBLIC = "1"` in the host's secrets to turn on public mode:
 - The training-bill picker is hidden (`data/` is not in the repo).
 - Each visit can read at most `SADABILL_MAX_READS` bills (default 6) and ask `SADABILL_MAX_QUESTIONS`
   questions (default 20), so a shared link can't run up API cost.
-- If `SADABILL_PASSCODE` is set, visitors must enter it before seeing anything. Recommended for a first share.
+- There is no passcode: anyone with the link lands straight on the bill upload page.
 - Bill images go to the Anthropic API for reading and are not stored. Extracted bill data (no names, numbers
   or addresses) is cached on the server's disk, which Community Cloud wipes when the app restarts.
 
@@ -24,13 +24,12 @@ Set `SADABILL_PUBLIC = "1"` in the host's secrets to turn on public mode:
 3. **Advanced settings**: Python 3.12, then paste the secrets below.
 4. Deploy. The theme comes from `.streamlit/config.toml` at the repo root (a copy of `source/.streamlit/config.toml`;
    a test keeps them identical). Dependencies come from `source/requirements.txt`.
-5. Open the link, enter the passcode, read one training bill, and check the sidebar says "Bill reader: Ready".
+5. Open the link, read one training bill, and check the sidebar says "Bill reader: Ready".
 
 ```toml
 # Secrets (Community Cloud > app > Settings > Secrets). Never commit these.
 ANTHROPIC_API_KEY = "sk-ant-..."
 SADABILL_PUBLIC = "1"
-SADABILL_PASSCODE = "choose-a-passcode"
 SADABILL_MAX_READS = "6"
 SADABILL_MAX_QUESTIONS = "20"
 ```
@@ -49,12 +48,12 @@ runs on Vercel without a rewrite:
 - `vercel.json` gives the function 300 s and leaves tests, demo and output out of the bundle.
 
 Environment variables (Vercel > Project > Settings > Environment Variables, type **Sensitive**):
-`ANTHROPIC_API_KEY`, `SADABILL_PUBLIC=1`, `SADABILL_PASSCODE`, `SADABILL_MAX_READS=6`, `SADABILL_MAX_QUESTIONS=20`.
+`ANTHROPIC_API_KEY`, `SADABILL_PUBLIC=1`, `SADABILL_MAX_READS=6`, `SADABILL_MAX_QUESTIONS=20`.
 Redeploy after changing them.
 
 Known limits on Vercel: one visit is one WebSocket, which Vercel closes after the function's max duration
 (300 s). Streamlit reconnects on its own and keeps the visit if the same instance answers; if a new instance
-answers, the visitor starts over (passcode again). Local runs and Streamlit Community Cloud have no such limit.
+answers, the visitor starts over. Local runs and Streamlit Community Cloud have no such limit.
 
 ## Before sharing the link
 
