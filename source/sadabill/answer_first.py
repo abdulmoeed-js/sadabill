@@ -261,4 +261,66 @@ def css() -> str:
     .sb-af-start {{ padding-right: 12px; }}
     .sb-af-h1 {{ font-size: 56px !important; }}
   }}
+
+  /* ===== one card language on every screen size (18 Dec): white, 1px line, 24px corners, same title style ===== */
+  .sb-af-tile, [data-testid="stMain"] .sb-wc-split {{ background: {t['white']}; border: 1px solid {t['line']};
+    border-radius: {t['radius_card']}; }}
+  [data-testid="stMain"] .sb-wc-split {{ border-top: 1px solid {t['line']}; }}
+  [data-testid="stMain"] [data-testid="stExpander"] details {{ border: 1px solid {t['line']}; border-radius: {t['radius_input']}; }}
+  .sb-af-tk, .sb-wc-split .sb-wcard-head > span:first-child {{ font-size: 16px; font-weight: 700; color: {t['ink_900']}; }}
+  .st-key-sb_startcta .stButton button p, .st-key-sb_startcta [data-testid="stPopover"] button p {{ font-size: 16px !important; font-weight: 600; }}
+
+  /* settings is a quiet footer link on every screen */
+  .st-key-sb_settings {{ margin-top: 24px; padding-top: 12px; border-top: 1px solid {t['line']}; }}
+  .st-key-sb_settings [data-testid="stExpander"] {{ margin-top: 0 !important; }}
+  .st-key-sb_settings [data-testid="stExpander"] details {{ border: none !important; background: none; }}
+  .st-key-sb_settings summary p {{ font-size: 14px; font-weight: 600; color: {t['ink_600']}; }}
+
+  /* ===== bigger screens (>= 900px): organised two-column dashboard ===== */
+  @media (min-width: 900px) {{
+    .block-container {{ max-width: 1200px !important; padding-left: 48px !important; padding-right: 48px !important; }}
+    /* header row: brand + bill on the left, the three actions as a toolbar on the right */
+    .st-key-sb_head {{ flex-direction: row !important; align-items: center; justify-content: space-between; gap: 24px;
+      padding-bottom: 20px; margin-bottom: 8px; border-bottom: 1px solid {t['line']}; }}
+    .st-key-sb_head > * {{ width: auto !important; }}
+    .st-key-sb_head > [data-testid="stElementContainer"]:has(.sb-af-bar) {{ flex: 1 1 auto; }}
+    .st-key-sb_head > :not(:first-child) {{ flex: 0 0 auto; margin-left: auto; }}
+    [class*="st-key-sb_cmpcard_"] {{ background: {t['white']}; border: 1px solid {t['line']}; border-radius: {t['radius_card']};
+      padding: 24px; gap: 16px; }}
+    [class*="st-key-sb_cmpcard_"] strong {{ font-size: 16px; }}
+    .st-key-sb_head .sb-af-ctx {{ white-space: nowrap; }}
+    .st-key-sb_head [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+    .st-key-sb_head .sb-af-bar {{ margin: 0; min-height: 0; justify-content: flex-start; gap: 20px; }}
+    .st-key-sb_head .sb-af-ctx {{ padding-left: 20px; border-left: 1px solid {t['line']}; }}
+    .st-key-sb_head .st-key-sb_bar {{ position: static; transform: none; width: auto; flex: 0 0 auto; background: none;
+      box-shadow: none; padding: 0; border-radius: 0; }}
+    .st-key-sb_bar [data-testid="stColumn"] {{ flex: 0 0 auto !important; }}
+    .st-key-sb_bar [data-testid="stHorizontalBlock"] {{ gap: 8px; }}
+    .sb-af-barbtn, .st-key-sb_bar button.sb-say, .st-key-sb_bar .stButton button {{ min-height: 44px; height: 44px;
+      flex-direction: row !important; gap: 8px; padding: 0 18px !important; border-radius: {t['radius_pill']} !important;
+      background: {t['white']} !important; color: {t['forest_900']} !important; border: 1px solid {t['border_strong']} !important; }}
+    .st-key-sb_bar .stButton button > div {{ flex-direction: row; gap: 6px; }}
+    .st-key-sb_bar .stButton button p {{ color: {t['forest_900']} !important; font-size: 15px !important; }}
+    .st-key-sb_bar button.sb-say {{ background: {t['lime_500']} !important; border-color: {t['lime_500']} !important; min-width: 110px; }}
+    .st-key-sb_bar .stButton button:hover {{ background: {t['lime_100']} !important; }}
+    .st-key-sb_bar .sb-say-none {{ bottom: auto; top: calc(100% + 8px); right: 0; left: auto; }}
+    .sb-af-pad {{ display: none; }}
+
+    /* results grid: answer + bento on the left, chart + Ask on the right, all the same card */
+    .sb-af-hero {{ padding: 28px 28px 24px; gap: 12px; }}
+    .sb-af-amt {{ font-size: 56px; }}
+    .sb-af-bento {{ margin-top: 24px; gap: 24px; }}
+    .sb-af-tile {{ padding: 24px; gap: 10px; }}
+    [data-testid="stMain"] .sb-wc-split {{ margin: 0 0 24px; padding: 24px; }}
+    [class*="st-key-sb_askwrap_"] {{ background: {t['white']}; border: 1px solid {t['line']}; border-radius: {t['radius_card']};
+      padding: 24px; gap: 14px; }}
+    [class*="st-key-sb_askwrap_"] h3 {{ font-size: 16px !important; padding: 0 0 4px !important; }}
+    [class*="st-key-sb_askwrap_"] .stButton button {{ width: 100%; }}
+    /* folded detail sits under the grid, full width; settings becomes a quiet footer link */
+    [data-testid="stMain"] [data-testid="stExpander"] {{ margin-top: 32px; }}
+
+    /* start screen: centred in the window, CTA card level with the headline */
+    .st-key-sb_start {{ min-height: calc(100vh - 280px); justify-content: center; padding: 24px 0 40px; }}
+    .st-key-sb_startcta {{ padding: 32px; gap: 18px; border: 1px solid {t['line']}; }}
+  }}
 """

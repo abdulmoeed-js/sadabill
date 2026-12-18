@@ -117,8 +117,9 @@ def new_bill() -> None:
 
 
 def back_bar(title: str) -> None:
-    st.markdown(af.brand_bar() + f'<h1 class="sb-sr-only">{escape(title)}</h1>', unsafe_allow_html=True)
-    st.button("Back", key=f"sb_back_{title}", icon=":material/arrow_back:", on_click=go, args=("read",))
+    with st.container(key="sb_head"):  # same header row as the results screen
+        st.markdown(af.brand_bar() + f'<h1 class="sb-sr-only">{escape(title)}</h1>', unsafe_allow_html=True)
+        st.button("Back", key=f"sb_back_{title}", icon=":material/arrow_back:", on_click=go, args=("read",))
 
 
 # ---------- decode tab ----------
@@ -165,7 +166,7 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     if ext.image_quality == "poor":
         st.warning("The photo is hard to read in places. Anything that couldn't be read says 'Not shown'.")
     speech_ui.enable_say_buttons()
-    left, right = st.columns([5, 4], gap="medium")
+    left, right = st.columns([5, 6], gap="large")
     with left:
         listen_en = say_button(summary, "en-PK", "Listen")
         st.markdown(af.answer_card(amount, widgets.key_facts(l1, amount), listen_en), unsafe_allow_html=True)
@@ -340,7 +341,8 @@ def start_screen() -> None:
     """Headline, three promised answers, and one big action in the thumb zone. Reading starts on upload."""
     st.markdown(af.brand_bar(), unsafe_allow_html=True)
     setup_notice()
-    left, right = st.columns([6, 5], gap="large", vertical_alignment="center")
+    start = st.container(key="sb_start")
+    left, right = start.columns([6, 5], gap="large", vertical_alignment="center")
     hero = left.empty()
     hero.markdown(af.start_hero(), unsafe_allow_html=True)
     nonce = st.session_state.get("sb_nonce", 0)
@@ -384,15 +386,18 @@ def start_screen() -> None:
 def results_screen(key: str) -> None:
     ext, image = st.session_state[f"ext_{key}"], st.session_state.get(f"img_{key}")
     amount = widgets.amount_due(ext.level1, ext.checks, ext.flagged)
-    st.markdown(af.brand_bar(amount["context"]) + '<h1 class="sb-sr-only">Your bill, explained</h1>',
-                unsafe_allow_html=True)
+    # One header row: brand and bill on the left, actions on the right on desktop.
+    # On a phone the actions float in the thumb zone instead (fixed position, CSS).
+    with st.container(key="sb_head"):
+        st.markdown(af.brand_bar(amount["context"]) + '<h1 class="sb-sr-only">Your bill, explained</h1>',
+                    unsafe_allow_html=True)
+        action_bar(ext, key)
     if image is not None and image.looks_blurry:
         st.warning(a11y.BLURRY_MESSAGE)
     render_details(ext, key)  # includes the Ask section, beside the answer on desktop
     photo_html = ui.bill_photo(image.pil, caption="Your bill", alt="Photo of the uploaded electricity bill. "
                                "Its details are listed above as text.") if image is not None else None
     render_full_details(ext, photo_html)
-    action_bar(ext, key)
     open_chat_if_asked(ext, key)
 
 
@@ -458,7 +463,7 @@ def compare_screen() -> None:
     col_a, col_b = st.columns(2)
     exts = []
     for col, label, slot in ((col_a, "First bill", "a"), (col_b, "Second bill", "b")):
-        with col:
+        with col, st.container(key=f"sb_cmpcard_{slot}"):  # one card per bill, same card as the results
             st.markdown(f"**{label}**")
             up = bill_upload(f"cmp_up_{slot}", f"Upload {label.lower()}")
             if up:
