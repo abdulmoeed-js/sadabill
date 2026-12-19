@@ -26,8 +26,8 @@ def _ext(name="IESCO_0004", **kw):
                       notes="", image_quality=kw.get("quality", "good"), raw={}, checks=kw.get("checks", []))
 
 
-def _bot(read=None, speak=lambda t: b"ID3mp3", limit=5):
-    return Bot(read or (lambda data: _ext()), speak, DailyCap(limit))
+def _bot(read=None, speak=lambda t, lang="ur-PK": b"ID3mp3", limit=5, **kw):
+    return Bot(read or (lambda data: _ext()), speak, DailyCap(limit), **kw)
 
 
 def _fetch(media_id):
@@ -54,9 +54,9 @@ def test_voice_story_drops_the_apps_ask_line():
 
 
 def test_no_voice_note_when_voice_is_off_or_fails():
-    assert [r.kind for r in _bot(speak=lambda t: None).handle(img(), "92300", _fetch)] == ["text"]
+    assert [r.kind for r in _bot(speak=lambda t, lang="ur-PK": None).handle(img(), "92300", _fetch)] == ["text"]
 
-    def boom(t):
+    def boom(t, lang="ur-PK"):
         raise RuntimeError("quota")
     assert [r.kind for r in _bot(speak=boom).handle(img(), "92300", _fetch)] == ["text"]
 
@@ -77,9 +77,9 @@ def test_failures_get_a_friendly_text(exc, expected):
 
 def test_text_gets_welcome_and_stop_gets_privacy():
     b = _bot()
-    assert b.handle({"type": "text", "text": {"body": "hi"}}, "1", _fetch)[0].text == botmod.WELCOME
-    assert b.handle({"type": "text", "text": {"body": " STOP "}}, "1", _fetch)[0].text == botmod.PRIVACY
-    assert b.handle({"type": "sticker"}, "1", _fetch)[0].text == botmod.WELCOME
+    assert b.handle({"type": "text", "text": {"body": "hi"}}, "1", _fetch)[0].text == botmod.WELCOME_STATELESS
+    assert b.handle({"type": "text", "text": {"body": " STOP "}}, "1", _fetch)[0].text == botmod.PRIVACY_STATELESS
+    assert b.handle({"type": "sticker"}, "1", _fetch)[0].text == botmod.WELCOME_STATELESS
 
 
 def test_pdf_says_coming_soon_and_image_documents_are_read():
@@ -93,7 +93,7 @@ def test_pdf_says_coming_soon_and_image_documents_are_read():
 def test_daily_cap_per_number_and_reset_next_day():
     day = [date(2026, 12, 20)]
     cap = DailyCap(2, today=lambda: day[0])
-    b = Bot(lambda d: _ext(), lambda t: None, cap)
+    b = Bot(lambda d: _ext(), lambda t, lang="ur-PK": None, cap)
     for _ in range(2):
         assert "Pay Rs" in b.handle(img(), "A", _fetch)[0].text
     assert "today's limit of 2" in b.handle(img(), "A", _fetch)[0].text
@@ -225,3 +225,168 @@ def test_graph_client_round_trip(meta):
     assert json.loads(_Meta.calls[-1][3])["audio"] == {"id": "uploaded-1"}
     g.mark_read("wamid.1")
     assert json.loads(_Meta.calls[-1][3])["status"] == "read"
+
+
+# ---------- with storage (minimal data, 30 days) ----------
+
+from sadabill.whatsapp.store import MemoryStore, TTL_SECONDS  # noqa: E402
+
+
+def _stored_bot(clock=None, day=date(2026, 10, 1), **kw):
+    store = MemoryStore("secret", clock=clock or (lambda: 1_000_000.0))
+    asked = []
+
+    def answer(ext, q):
+        asked.append((ext.level1["provider"], q))
+        return "آپ کو 3,535 روپے دینے ہیں۔" if "کتنا" in q else "Your units fell a lot this month."
+    b = Bot(lambda d: _ext(), lambda t, lang="ur-PK": f"voice:{lang}".encode(), store=store, answer=answer,
+            transcribe=lambda audio: "کتنا دینا ہے؟", reminders_on=True, today=lambda: day, **kw)
+    return b, store, asked
+
+
+def text(body):
+    return {"type": "text", "text": {"body": body}}
+
+
+def test_bill_is_kept_without_photo_or_raw_number_key():
+    b, store, _ = _stored_bot()
+    out = b.handle(img(), "923001112222", _fetch)
+    assert "Ask me anything about this bill" in out[0].text and "REMIND" in out[0].text
+    (key, raw), = [(k, v) for k, v in store.data.items() if k.startswith("sb:u:")]
+    assert "923001112222" not in key
+    rec = json.loads(raw)
+    assert set(rec["bill"]) == {"level1", "history", "other_facts", "checks", "image_quality"}
+    assert "jpeg-bytes" not in raw and "raw" not in rec["bill"]
+    assert store.expiry[key] - store.clock() == TTL_SECONDS
+
+
+def test_follow_up_question_by_text_uses_the_saved_bill():
+    b, _, asked = _stored_bot()
+    assert b.handle(text("why so low?"), "9230011", _fetch)[0].text == botmod.NEED_BILL
+    b.handle(img(), "9230011", _fetch)
+    out = b.handle(text("Why so low?"), "9230011", _fetch)
+    assert out == [Reply("text", "Your units fell a lot this month.")]
+    assert asked == [("IESCO", "Why so low?")]
+
+
+def test_voice_note_question_gets_text_and_voice_back():
+    b, _, _ = _stored_bot()
+    b.handle(img(), "9230011", _fetch)
+    out = b.handle({"type": "audio", "audio": {"id": "a1"}}, "9230011", _fetch)
+    assert out[0].text.startswith("You asked: کتنا دینا ہے؟") and out[1] == Reply("audio", audio=b"voice:ur-PK")
+
+
+def test_delete_erases_everything_at_once():
+    b, store, _ = _stored_bot()
+    b.handle(img(), "9230011", _fetch)
+    b.handle(text("REMIND"), "9230011", _fetch)
+    assert b.handle(text("Delete"), "9230011", _fetch)[0].text == botmod.DELETED
+    assert not [k for k in store.data if k.startswith("sb:u:")] and not store.zset
+    assert b.handle(text("why?"), "9230011", _fetch)[0].text == botmod.NEED_BILL
+
+
+def test_record_expires_after_30_days():
+    now = [1_000_000.0]
+    b, store, _ = _stored_bot(clock=lambda: now[0])
+    b.handle(img(), "9230011", _fetch)
+    now[0] += TTL_SECONDS + 1
+    assert store.load("9230011") is None
+
+
+def test_remind_sets_a_date_two_days_before_due():
+    b, store, _ = _stored_bot(day=date(2026, 10, 1))  # due 8 Oct 2026
+    b.handle(img(), "9230011", _fetch)
+    msg = b.handle(text("remind"), "9230011", _fetch)[0].text
+    assert "6 Oct 2026" in msg and "8 Oct 2026" in msg
+    assert store.due_reminders(date(2026, 10, 5)) == []
+    (key, rec), = store.due_reminders(date(2026, 10, 6))
+    assert rec["number"] == "9230011" and rec["remind_on"] == "2026-10-06"
+
+
+@pytest.mark.parametrize("today, expected", [(date(2026, 10, 9), "has passed"), (date(2026, 10, 7), "due very soon")])
+def test_remind_refuses_past_or_imminent_due_dates(today, expected):
+    b, store, _ = _stored_bot(day=today)
+    b.handle(img(), "9230011", _fetch)
+    assert expected in b.handle(text("remind"), "9230011", _fetch)[0].text
+    assert not store.zset
+
+
+def test_remind_when_reminders_are_off():
+    b, _, _ = _stored_bot()
+    b.reminders_on = False
+    b.handle(img(), "9230011", _fetch)
+    assert b.handle(text("remind"), "9230011", _fetch)[0].text == botmod.REMIND_OFF
+
+
+def test_question_cap_is_shared_through_the_store():
+    b, store, _ = _stored_bot(limits={"bills": 5, "questions": 2})
+    b.handle(img(), "9230011", _fetch)
+    for _ in range(2):
+        assert "fell" in b.handle(text("why?"), "9230011", _fetch)[0].text
+    assert "limit of 2 questions" in b.handle(text("why?"), "9230011", _fetch)[0].text
+    b2 = Bot(lambda d: _ext(), lambda t, lang="ur-PK": None, store=store, answer=lambda e, q: "x",
+             limits={"bills": 5, "questions": 2}, today=lambda: date(2026, 10, 1))  # another instance, same store
+    assert "limit of 2 questions" in b2.handle(text("why?"), "9230011", _fetch)[0].text
+
+
+def test_cron_sends_each_reminder_once(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_REMINDER_TEMPLATE", "bill_due")
+    b, store, _ = _stored_bot(day=date(2026, 10, 1))
+    b.handle(img(), "9230011", _fetch)
+    b.handle(text("remind"), "9230011", _fetch)
+
+    class G:
+        sent = []
+
+        def send_template(self, to, name, lang, params):
+            G.sent.append((to, name, lang, params))
+    assert webhook.send_reminders(CFG, store, G(), today=date(2026, 10, 6)) == {"sent": 1, "failed": 0}
+    assert G.sent == [("9230011", "bill_due", "en", ["IESCO", "Rs 3,535", "8 Oct 2026"])]
+    assert webhook.send_reminders(CFG, store, G(), today=date(2026, 10, 7))["sent"] == 0
+    assert store.load("9230011") is not None  # the bill stays until its 30 days or DELETE
+
+
+def test_cron_is_off_without_template(monkeypatch):
+    monkeypatch.delenv("WHATSAPP_REMINDER_TEMPLATE", raising=False)
+    assert webhook.send_reminders(CFG, MemoryStore())["sent"] == 0
+
+
+def test_graph_sends_template(meta):
+    Graph(meta).send_template("9230011", "bill_due", "en", ["IESCO", "Rs 3,535", "8 Oct 2026"])
+    body = json.loads(_Meta.calls[-1][3])
+    assert body["type"] == "template" and body["template"]["name"] == "bill_due"
+    assert [p["text"] for p in body["template"]["components"][0]["parameters"]] == ["IESCO", "Rs 3,535", "8 Oct 2026"]
+
+
+def test_redis_store_speaks_upstash_rest(monkeypatch):
+    from sadabill.whatsapp import store as st
+    calls = []
+
+    class Resp:
+        def __init__(self, data):
+            self.data = json.dumps(data).encode()
+
+        def read(self):
+            return self.data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        body = json.loads(req.data)
+        calls.append((req.full_url, req.headers.get("Authorization"), body))
+        if req.full_url.endswith("/pipeline"):
+            return Resp([{"result": "OK"} for _ in body])
+        return Resp({"result": None})
+    monkeypatch.setattr(st.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("KV_REST_API_URL", "https://x.upstash.io/")
+    monkeypatch.setenv("KV_REST_API_TOKEN", "t0k")
+    s = st.load_store("secret")
+    s.save_bill("9230011", {"level1": {}})
+    url, auth, body = calls[-1]
+    assert url == "https://x.upstash.io/pipeline" and auth == "Bearer t0k"
+    assert body[0][0] == "SET" and body[0][3:] == ["EX", str(TTL_SECONDS)] and body[1][0] == "ZREM"
+    assert s.load("9230011") is None and calls[-1][2][0] == "GET"

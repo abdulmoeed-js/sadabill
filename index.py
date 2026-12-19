@@ -107,6 +107,22 @@ async def whatsapp_webhook(request):
     return PlainTextResponse("OK", background=BackgroundTask(wa.process, payload, cfg))
 
 
+async def whatsapp_cron(request):
+    """Daily due-date reminders (vercel.json crons). Vercel sends Authorization: Bearer $CRON_SECRET."""
+    import hmac as _hmac
+    from starlette.concurrency import run_in_threadpool
+    from sadabill.whatsapp.store import load_store
+    secret = os.getenv("CRON_SECRET") or ""
+    given = request.headers.get("authorization") or ""
+    if not secret or not _hmac.compare_digest(given, f"Bearer {secret}"):
+        return PlainTextResponse("Forbidden", status_code=403)
+    cfg = wa_graph.load_config()
+    if cfg is None:
+        return PlainTextResponse("WhatsApp off", status_code=200)
+    result = await run_in_threadpool(wa.send_reminders, cfg, load_store(cfg.app_secret))
+    return PlainTextResponse(json.dumps(result), media_type="application/json")
+
+
 app = st.App(str(SOURCE / "app.py"), routes=[Route("/sb-upload/index.html", upload_page),
                                               Route("/sb-mic/index.html", mic_page),
                                               Route("/sb-clips/{name}", clip_file),
@@ -114,4 +130,5 @@ app = st.App(str(SOURCE / "app.py"), routes=[Route("/sb-upload/index.html", uplo
                                               Route("/sw.js", service_worker),
                                               Route("/sb-pwa/{name}", pwa_file),
                                               Route("/share-target", share_target, methods=["POST"]),
-                                              Route("/wa/webhook", whatsapp_webhook, methods=["GET", "POST"])])
+                                              Route("/wa/webhook", whatsapp_webhook, methods=["GET", "POST"]),
+                                              Route("/wa/cron", whatsapp_cron)])

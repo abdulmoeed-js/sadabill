@@ -107,6 +107,11 @@ class Graph:
     def send_audio(self, to: str, media_id: str) -> dict:
         return self._message(to, "audio", {"id": media_id})
 
+    def send_template(self, to: str, name: str, lang: str, params: list[str]) -> dict:
+        """A pre-approved template (needed outside the 24-hour window, e.g. a due-date reminder)."""
+        comps = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in params]}] if params else []
+        return self._message(to, "template", {"name": name, "language": {"code": lang}, "components": comps})
+
     def mark_read(self, message_id: str) -> None:
         """Blue ticks plus the typing dots while the bill is read (Cloud API typing indicator)."""
         self._post_json(f"{self.cfg.phone_number_id}/messages",
