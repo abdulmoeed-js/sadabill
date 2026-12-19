@@ -7,6 +7,7 @@ Uses the same extraction, facts and answering code as the batch command.
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from html import escape
 from pathlib import Path
 
@@ -182,7 +183,8 @@ def action_bar(ext: Extraction, key: str) -> None:
 
     L2 + L1: the Urdu story plays in the server voice when one is set up, else the phone's."""
     story = bill_story_ur(ext.level1, ext.history)
-    clip = voice.speak(story, "ur-PK")
+    with st.spinner("Preparing the Urdu voice...") if voice.server_voice_on() else nullcontext():
+        clip = voice.speak(story, "ur-PK")
     with st.container(key="sb_bar"):
         listen_col, ask_col, new_col = st.columns(3)
         listen_col.markdown(say_button(story, "ur-PK", "سنیں", src=clip.data_url if clip else None),
@@ -271,7 +273,8 @@ def _chat_turn(turn: dict) -> None:
     st.markdown(af.bubble(result["answer"]), unsafe_allow_html=True)
     if is_urdu_script(result["answer"]):  # S2 answers in Urdu script are read by an Urdu voice, numbers worded
         spoken = speakable_ur(result["answer"])
-        clip = voice.speak(spoken, "ur-PK")
+        with st.spinner("Preparing the Urdu voice...") if voice.server_voice_on() else nullcontext():
+            clip = voice.speak(spoken, "ur-PK")
         components.html(a11y.read_aloud_html(result["answer"], "ur-PK", "جواب سنیں", speak_text=spoken,
                                              audio_src=clip.data_url if clip else None), height=52)
     else:
