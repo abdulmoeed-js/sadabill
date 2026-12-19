@@ -68,3 +68,11 @@ answers, the visitor starts over. Local runs and Streamlit Community Cloud have 
 On Android, once SadaBill is installed, it appears in the share sheet: a shared bill photo is kept in the
 phone's own Cache Storage by the service worker and read by the main uploader. Nothing is stored on the server.
 Optional env var: `SADABILL_SHARE_URL` (the link in "Send to family" messages; default https://sadabill.vercel.app).
+
+## Usage counts (Vercel Web Analytics, Dec 2026)
+
+Turn it on once: Vercel > project **sadabill** > **Analytics** > **Enable** (free on Hobby: 50,000 events a
+month, 1-month window, page views only). SadaBill sends each funnel step as a page view of a fixed path under
+`/e/` (see `source/sadabill/analytics.py`): `start`, `read/<ke|lesco|iesco|other>`, `fail/<not-a-bill|photo|error|limit>`,
+`ask`, `compare`, `share`, `shared-in`, `installed`, `open-app`. Read them in the **Pages** panel. No cookies,
+no bill data in any path.

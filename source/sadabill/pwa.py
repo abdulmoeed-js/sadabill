@@ -26,10 +26,11 @@ HEAD_TAGS = (
 
 
 def inject(index_html: str) -> str:
-    """Streamlit's index.html with the manifest, icons and service worker registration added to <head>."""
+    """Streamlit's index.html with the manifest, icons, service worker registration and usage counts in <head>."""
+    from .analytics import HEAD_SCRIPT
     if "sb-pwa/manifest.webmanifest" in index_html:
         return index_html
-    return index_html.replace("</head>", HEAD_TAGS + "</head>", 1)
+    return index_html.replace("</head>", HEAD_TAGS + HEAD_SCRIPT + "</head>", 1)
 
 
 def file_path(name: str) -> Path | None:
