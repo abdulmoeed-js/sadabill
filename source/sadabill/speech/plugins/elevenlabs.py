@@ -1,7 +1,6 @@
 """ElevenLabs server voice: Urdu (and English) speech out, and speech to text for browsers without recognition.
 
-Turn on with, in source/.env or on the host:
-    VOICE_PROVIDER=elevenlabs
+Turn on by setting, in source/.env or on the host (VOICE_PROVIDER=browser turns it off again):
     ELEVENLABS_API_KEY=...
 Optional:
     ELEVENLABS_VOICE_ID   default vH5LP38dcYJ3CIbC2rKX (SadaBill's chosen Urdu voice)

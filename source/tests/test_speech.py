@@ -100,11 +100,13 @@ def fake_voice(tmp_path, monkeypatch):
 
 def test_browser_voice_by_default(monkeypatch):
     monkeypatch.delenv("VOICE_PROVIDER", raising=False)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     assert providers.get_provider() is None and not providers.server_voice_on()
     assert providers.speak("سلام") is None and providers.transcribe(b"x") is None
 
 
 def test_missing_plugin_falls_back_to_browser(monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     monkeypatch.setenv("VOICE_PROVIDER", "no_such_voice")
     assert providers.get_provider() is None and providers.speak("سلام") is None
 
@@ -255,3 +257,30 @@ def test_elevenlabs_retries_without_language_code(monkeypatch):
     monkeypatch.setattr(elevenlabs.ElevenLabs, "_tts", fake_tts)
     assert elevenlabs.provider().synthesize("hi", "en-PK") == b"ID3"
     assert "language_code" in bodies[0] and "language_code" not in bodies[1]
+
+
+def test_elevenlabs_turns_on_with_its_key(monkeypatch):
+    monkeypatch.delenv("VOICE_PROVIDER", raising=False)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    assert providers.provider_name() == "browser"
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
+    assert providers.provider_name() == "elevenlabs"
+    assert providers.get_provider().name == "elevenlabs"
+    monkeypatch.setenv("VOICE_PROVIDER", "browser")
+    assert providers.provider_name() == "browser" and providers.get_provider() is None
+
+
+def test_hosted_clips_are_links_not_inline(monkeypatch, tmp_path):
+    monkeypatch.setattr(providers, "CLIPS_DIR", tmp_path)
+    (tmp_path / "fpa-ur.mp3").write_bytes(b"ID3")
+    monkeypatch.setenv("SADABILL_CLIPS_URL", "/sb-clips")
+    assert providers.clip_url("fpa", "ur-PK") == "/sb-clips/fpa-ur.mp3"
+    monkeypatch.delenv("SADABILL_CLIPS_URL")
+    assert providers.clip_url("fpa", "ur-PK").startswith("data:audio/mpeg")
+
+
+def test_shipped_clips_cover_every_explanation():
+    names = {p.name for p in (Path(providers.__file__).parent / "clips").glob("*.mp3")}
+    for t in SHORT:
+        for lang in ("ur", "en"):
+            assert f"{t}-{lang}.mp3" in names and f"{t}-credit-{lang}.mp3" in names
