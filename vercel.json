@@ -5,5 +5,11 @@
       "maxDuration": 300,
       "excludeFiles": "{source/tests/**,source/cache/**,source/trajectory/**,demo/**,output/**,**/__pycache__/**}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/wa/cron",
+      "schedule": "0 4 * * *"
+    }
+  ]
 }

@@ -207,6 +207,10 @@ def css() -> str:
   .sb-af-sh {{ font-size: 18px !important; font-weight: 700 !important; margin: 18px 0 4px !important; padding: 0 !important;
     color: {t['ink_900']}; scroll-margin-top: 16px; }}
 
+  .st-key-sb_share {{ margin-top: 12px; }}
+  .st-key-sb_events {{ display: none; }}
+  .st-key-sb_share a {{ min-height: 48px; border-radius: 999px; border: 1.5px solid {t['lime_700']}; color: {t['forest_900']}; font-weight: 600; background: #fff; }}
+  .st-key-sb_share a:hover, .st-key-sb_share a:focus-visible {{ background: {t['lime_100']}; }}
   .st-key-sb_bar {{ position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 50;
     width: min(520px, calc(100vw - 24px)); background: {t['ink_900']}; border-radius: 32px; padding: 8px;
     box-shadow: 0 10px 30px rgba(14,15,12,0.25); }}

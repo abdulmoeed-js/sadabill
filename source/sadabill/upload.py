@@ -48,9 +48,14 @@ def decode(value) -> UploadedBill | None:
     return UploadedBill(name=str(value.get("name") or "bill")[:120], data=data)
 
 
-def bill_upload(key: str, label: str = "Upload Bill", on_dark: bool = False) -> UploadedBill | None:
-    """Show the upload button (or the chosen file's chip) and return the chosen photo, if any."""
+def bill_upload(key: str, label: str = "Upload Bill", on_dark: bool = False,
+                accept_shared: bool = False) -> UploadedBill | None:
+    """Show the upload button (or the chosen file's chip) and return the chosen photo, if any.
+
+    accept_shared: also take a photo shared into SadaBill from another app (Android share sheet, see pwa/sw.js).
+    Only the main uploader sets it, so the photo lands in one place."""
     held = st.session_state.get(key)
     current = {"name": held.get("name"), "size": held.get("size")} if isinstance(held, dict) else None
-    value = _component(key=key, label=label, on_dark=on_dark, current=current, default=None)
+    value = _component(key=key, label=label, on_dark=on_dark, current=current, accept_shared=accept_shared,
+                       default=None)
     return decode(value)

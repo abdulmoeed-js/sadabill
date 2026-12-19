@@ -20,7 +20,7 @@ from sadabill.batch import run_batch
 from sadabill.config import REPO_DIR, ConfigError, get_settings
 from sadabill.extract import Extraction, NotABillError, extract_bill
 from sadabill.compare import compare_bills, summary_sentence
-from sadabill import a11y, deploy
+from sadabill import a11y, analytics, deploy, share
 from sadabill.explain import explain_short, row_speech
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS
 from sadabill.imaging import IMAGE_SUFFIXES, ImageError, prepare_image
@@ -108,6 +108,8 @@ if PUBLIC and MODE == "batch":
 
 def go(mode: str) -> None:
     st.session_state["sb_mode"] = mode
+    if mode == "compare":
+        analytics.queue(st.session_state, "compare")
 
 
 def new_bill() -> None:
@@ -171,6 +173,10 @@ def render_details(ext: Extraction, key: str | None = None) -> None:
     with left:
         listen_en = say_button(summary, "en-PK", "Listen")
         st.markdown(af.answer_card(amount, widgets.key_facts(l1, amount), listen_en), unsafe_allow_html=True)
+        if key:  # pick 4: pass the answer on, the way bills travel in families (no personal data in it)
+            st.container(key="sb_share").link_button("Send to family · فیملی کو بھیجیں", share.whatsapp_link(share.family_message(l1, ext.history)),
+                           icon=":material/share:", width="stretch", help="Opens WhatsApp with a short summary. "
+                           "It has no name, address or reference number.")
         st.markdown(af.bento(usage, widgets.gauge(usage), widgets.money_split(l1)), unsafe_allow_html=True)
     with right:
         st.markdown(ui.bridge_card(widgets.bridge(l1)), unsafe_allow_html=True)
@@ -334,6 +340,7 @@ def _answer(ext: Extraction, question: str) -> dict | None:
     try:
         with st.spinner("Working out the answer from your bill..."):
             deploy.check_budget(st.session_state, "questions")
+            analytics.queue(st.session_state, "ask")
             return answer_question(ext, question)
     except FRIENDLY_ERRORS + (ValueError,) as exc:
         st.error(str(exc))
@@ -351,7 +358,8 @@ def start_screen() -> None:
     nonce = st.session_state.get("sb_nonce", 0)
     with right, st.container(key="sb_startcta"):
         # Sent over the websocket, not Streamlit's upload endpoint, which 400s on multi-instance hosts.
-        uploaded = bill_upload("sb_upload" if nonce == 0 else f"sb_upload_{nonce}", "Snap or upload your bill")
+        uploaded = bill_upload("sb_upload" if nonce == 0 else f"sb_upload_{nonce}", "Snap or upload your bill",
+                               accept_shared=True)
         samples = [] if PUBLIC else _sample_bills()
         sample = None
         if samples and not uploaded:
@@ -370,6 +378,7 @@ def start_screen() -> None:
     try:
         image = prepare_image(data)
     except ImageError as exc:
+        analytics.queue(st.session_state, "fail/photo")
         st.error(str(exc))
         return
     key = image.sha256[:16]
@@ -378,9 +387,12 @@ def start_screen() -> None:
         try:
             st.session_state[f"ext_{key}"] = read_bill(image)
         except FRIENDLY_ERRORS as exc:
+            analytics.queue(st.session_state, "fail/not-a-bill" if isinstance(exc, NotABillError)
+                            else "fail/limit" if isinstance(exc, ConfigError) else "fail/error")
             hero.markdown(af.start_hero(), unsafe_allow_html=True)
             st.error(str(exc))
             return
+        analytics.queue(st.session_state, analytics.read_event(st.session_state[f"ext_{key}"].level1.get("provider")))
     st.session_state["sb_current"] = key
     st.session_state[f"img_{key}"] = image
     st.rerun()  # redraw as the results screen
@@ -535,6 +547,9 @@ def batch_screen() -> None:
 
 
 # ---------- router ----------
+if not st.session_state.get("sb_started"):
+    st.session_state["sb_started"] = True
+    analytics.queue(st.session_state, "start")
 if MODE == "compare":
     compare_screen()
 elif MODE == "batch":
@@ -547,3 +562,7 @@ else:
 settings_panel()
 if MODE == "read" and st.session_state.get("sb_current"):
     st.markdown('<div class="sb-af-pad" aria-hidden="true"></div>', unsafe_allow_html=True)  # room for the bar
+_events = analytics.flush_html(st.session_state)  # usage counts, after everything else is drawn (pick 1)
+if _events:
+    with st.container(key="sb_events"):
+        st.html(_events, unsafe_allow_javascript=True)
