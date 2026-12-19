@@ -60,3 +60,11 @@ answers, the visitor starts over. Local runs and Streamlit Community Cloud have 
 - Set a monthly spend limit on the Anthropic API key you use here (Anthropic Console > Limits).
 - The challenge rules don't require a hosted app; the submission is the repo or ZIP.
 - To take the app down, delete it from the Community Cloud dashboard; the link stops working at once.
+
+## Install to home screen and share-in (Dec 2026)
+
+`index.py` serves `/` itself (Streamlit's page plus a manifest link and service worker registration, see
+`source/sadabill/pwa.py`), `/sw.js`, `/sb-pwa/*` (manifest and icons) and a `POST /share-target` fallback.
+On Android, once SadaBill is installed, it appears in the share sheet: a shared bill photo is kept in the
+phone's own Cache Storage by the service worker and read by the main uploader. Nothing is stored on the server.
+Optional env var: `SADABILL_SHARE_URL` (the link in "Send to family" messages; default https://sadabill.vercel.app).

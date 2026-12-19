@@ -107,9 +107,23 @@
 
   pick.addEventListener("click", function () { if (pick.getAttribute("aria-busy") !== "true") f.click(); });
   rm.addEventListener("click", function () { clearFile(); showErr(""); setValue(null); live.textContent = "Photo removed."; pick.focus(); });
-  f.addEventListener("change", function () {
-    var file = f.files && f.files[0];
-    if (!file) return;
+  f.addEventListener("change", function () { var file = f.files && f.files[0]; if (file) handle(file, file.name); });
+
+  // A photo shared into SadaBill from another app (sw.js keeps it in this phone's Cache Storage). Taken once.
+  var sharedChecked = false;
+  function takeShared() {
+    sharedChecked = true;
+    if (!("caches" in window)) return;
+    caches.open("sb-share").then(function (c) {
+      return c.match("/sb-shared-bill").then(function (r) {
+        if (!r) return;
+        var name = decodeURIComponent(r.headers.get("X-Name") || "Shared bill");
+        return r.blob().then(function (blob) { c.delete("/sb-shared-bill"); handle(blob, name); });
+      });
+    }).catch(function () {});
+  }
+
+  function handle(file, name) {
     showErr("");
     if (TYPES.indexOf(file.type) < 0) { showErr("Use a JPG, PNG or WEBP photo of the bill."); f.value = ""; return; }
     if (file.size > MAX_MB * 1048576) { showErr("That photo is over " + MAX_MB + " MB. Try a smaller photo."); f.value = ""; return; }
@@ -117,13 +131,13 @@
     var ready = file.size <= SEND_RAW_UNDER ? Promise.resolve(file) : shrink(file).catch(function () { return file; });
     ready.then(function (blob) { return blob.arrayBuffer().then(function (buf) { return [blob, buf]; }); })
       .then(function (r) {
-        var sent = { name: file.name, type: r[0].type || file.type, size: file.size, b64: b64(r[1]),
+        var sent = { name: name, type: r[0].type || file.type, size: file.size, b64: b64(r[1]),
                      nonce: Date.now() + "-" + Math.random().toString(36).slice(2) };
-        busy(false); showFile(file.name, file.size); setValue(sent);
-        live.textContent = file.name + " added."; rm.focus();
+        busy(false); showFile(name, file.size); setValue(sent);
+        live.textContent = name + " added."; rm.focus();
       })
       .catch(function () { busy(false); showErr("That photo couldn't be read. Try another one."); f.value = ""; });
-  });
+  }
 
   window.addEventListener("message", function (e) {
     var d = e.data || {};
@@ -132,6 +146,7 @@
     label = a.label || label; if (pick.getAttribute("aria-busy") !== "true") lbl.textContent = label;
     document.body.classList.toggle("onDark", !!a.on_dark);
     if (a.current && a.current.name) showFile(a.current.name, a.current.size || 0); else if (!a.current) clearFile();
+    if (a.accept_shared && !sharedChecked && !(a.current && a.current.name)) takeShared();
     height();
   });
   window.addEventListener("resize", height);

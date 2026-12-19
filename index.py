@@ -25,12 +25,17 @@ os.environ.setdefault("SADABILL_MIC_URL", "/sb-mic/index.html")
 os.environ.setdefault("SADABILL_CLIPS_URL", "/sb-clips")
 
 import streamlit as st  # noqa: E402
-from starlette.responses import FileResponse, PlainTextResponse  # noqa: E402
+from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from starlette.routing import Route  # noqa: E402
 
 UPLOAD_PAGE = SOURCE / "sadabill" / "upload_component" / "index.html"
 CLIPS_DIR = SOURCE / "sadabill" / "speech" / "clips"
 MIC_PAGE = SOURCE / "sadabill" / "speech" / "mic_component" / "index.html"
+STREAMLIT_INDEX = Path(st.__file__).parent / "static" / "index.html"
+
+from sadabill import pwa  # noqa: E402
+
+_home_html: str | None = None
 
 
 async def upload_page(request):
@@ -54,6 +59,36 @@ async def clip_file(request):
     return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
+async def home(request):
+    """Streamlit's own page plus the install tags (manifest, icons, service worker): see sadabill/pwa.py."""
+    global _home_html
+    if _home_html is None:
+        _home_html = pwa.inject(STREAMLIT_INDEX.read_text(encoding="utf-8"))
+    return HTMLResponse(_home_html, headers={"Cache-Control": "no-cache"})
+
+
+async def service_worker(request):
+    """At the site root so it may control every page (installability and the share target)."""
+    return FileResponse(pwa.PWA_DIR / "sw.js", media_type="text/javascript; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
+
+
+async def pwa_file(request):
+    path = pwa.file_path(request.path_params["name"])
+    if path is None:
+        return PlainTextResponse("Not found", status_code=404)
+    return FileResponse(path, media_type=pwa.FILES[path.name], headers={"Cache-Control": "public, max-age=86400"})
+
+
+async def share_target(request):
+    """Only reached when the service worker isn't running yet: open the app; the user picks the photo again."""
+    return RedirectResponse("/", status_code=303)
+
+
 app = st.App(str(SOURCE / "app.py"), routes=[Route("/sb-upload/index.html", upload_page),
                                               Route("/sb-mic/index.html", mic_page),
-                                              Route("/sb-clips/{name}", clip_file)])
+                                              Route("/sb-clips/{name}", clip_file),
+                                              Route("/", home),
+                                              Route("/sw.js", service_worker),
+                                              Route("/sb-pwa/{name}", pwa_file),
+                                              Route("/share-target", share_target, methods=["POST"])])

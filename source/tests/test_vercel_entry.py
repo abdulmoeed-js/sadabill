@@ -29,3 +29,33 @@ def test_root_requirements_match_source_pins():
         return {line.strip() for line in path.read_text().splitlines()
                 if line.strip() and not line.startswith("#") and not line.startswith("pytest")}
     assert pins(ROOT / "requirements.txt") == pins(ROOT / "source" / "requirements.txt")
+
+
+def _index(monkeypatch):
+    spec = importlib.util.spec_from_file_location("vercel_index", ROOT / "index.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_home_page_carries_install_tags(monkeypatch):
+    import asyncio
+    module = _index(monkeypatch)
+    resp = asyncio.run(module.home(None))
+    body = resp.body.decode()
+    assert 'rel="manifest"' in body and "/sw.js" in body and "<div id=\"root\"" in body
+    assert resp.headers["cache-control"] == "no-cache"
+
+
+def test_share_target_fallback_redirects_home(monkeypatch):
+    import asyncio
+    module = _index(monkeypatch)
+    resp = asyncio.run(module.share_target(None))
+    assert resp.status_code == 303 and resp.headers["location"] == "/"
+
+
+def test_routes_registered(monkeypatch):
+    module = _index(monkeypatch)
+    src = (ROOT / "index.py").read_text()
+    for path in ('"/"', '"/sw.js"', '"/sb-pwa/{name}"', '"/share-target"'):
+        assert f"Route({path}" in src

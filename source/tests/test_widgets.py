@@ -163,5 +163,5 @@ def test_brand_header_is_centred_receipt_with_motto():
 def test_upload_copy():
     from pathlib import Path
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text()
-    assert 'bill_upload("sb_upload" if nonce == 0 else f"sb_upload_{nonce}", "Snap or upload your bill")' in app
+    assert 'bill_upload("sb_upload" if nonce == 0 else f"sb_upload_{nonce}", "Snap or upload your bill",' in app
     assert 'Ask a question' in app

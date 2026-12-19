@@ -21,7 +21,7 @@ from sadabill import answer as answer_mod  # noqa: E402
 from sadabill import extract as extract_mod  # noqa: E402
 from sadabill.checks import run_checks  # noqa: E402
 
-BILL_ID = sys.argv[1] if len(sys.argv) > 1 else "KESC_0004"
+BILL_ID = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SADABILL_STUB_BILL", "KESC_0004")
 LEVEL1 = json.loads((SOURCE / "tests" / "golden" / f"{BILL_ID}.json").read_text(encoding="utf-8"))
 # Illustrative history so the usage widget has something to draw (not from the bill).
 HISTORY = [{"month": f"2025-{m:02d}" if m > 6 else f"2026-{m:02d}", "units": u}
