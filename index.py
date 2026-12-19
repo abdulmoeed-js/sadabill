@@ -7,6 +7,7 @@ The Streamlit app itself is unchanged: source/app.py.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -26,6 +27,7 @@ os.environ.setdefault("SADABILL_CLIPS_URL", "/sb-clips")
 
 import streamlit as st  # noqa: E402
 from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse  # noqa: E402
+from starlette.background import BackgroundTask  # noqa: E402
 from starlette.routing import Route  # noqa: E402
 
 UPLOAD_PAGE = SOURCE / "sadabill" / "upload_component" / "index.html"
@@ -34,6 +36,7 @@ MIC_PAGE = SOURCE / "sadabill" / "speech" / "mic_component" / "index.html"
 STREAMLIT_INDEX = Path(st.__file__).parent / "static" / "index.html"
 
 from sadabill import pwa  # noqa: E402
+from sadabill.whatsapp import graph as wa_graph, webhook as wa  # noqa: E402
 
 _home_html: str | None = None
 
@@ -85,10 +88,30 @@ async def share_target(request):
     return RedirectResponse("/", status_code=303)
 
 
+async def whatsapp_webhook(request):
+    """SadaBill on WhatsApp (sadabill/whatsapp). Off, with 404, until the four WHATSAPP_* variables are set."""
+    cfg = wa_graph.load_config()
+    if cfg is None:
+        return PlainTextResponse("Not found", status_code=404)
+    if request.method == "GET":
+        status, body = wa.verify(dict(request.query_params), cfg)
+        return PlainTextResponse(body, status_code=status)
+    raw = await request.body()
+    if not wa.signature_ok(raw, request.headers.get("x-hub-signature-256"), cfg.app_secret):
+        return PlainTextResponse("Bad signature", status_code=403)
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return PlainTextResponse("Bad request", status_code=400)
+    # Answer Meta now; read the bill after (a sync task runs in a worker thread, off the event loop).
+    return PlainTextResponse("OK", background=BackgroundTask(wa.process, payload, cfg))
+
+
 app = st.App(str(SOURCE / "app.py"), routes=[Route("/sb-upload/index.html", upload_page),
                                               Route("/sb-mic/index.html", mic_page),
                                               Route("/sb-clips/{name}", clip_file),
                                               Route("/", home),
                                               Route("/sw.js", service_worker),
                                               Route("/sb-pwa/{name}", pwa_file),
-                                              Route("/share-target", share_target, methods=["POST"])])
+                                              Route("/share-target", share_target, methods=["POST"]),
+                                              Route("/wa/webhook", whatsapp_webhook, methods=["GET", "POST"])])
