@@ -8,11 +8,13 @@ Writes sadabill/speech/clips/<type>[-credit]-<ur|en>.mp3. Commit them; the app t
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+os.environ.setdefault("ELEVENLABS_FORMAT", "mp3_22050_32")  # short spoken lines: 32 kbps is plenty, files stay small
 from sadabill.speech import providers as voice  # noqa: E402
 from sadabill.explain import SHORT, row_speech  # noqa: E402
 from sadabill.facts import CHARGE_LABELS, TAX_LABELS  # noqa: E402

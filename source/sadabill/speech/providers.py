@@ -10,7 +10,8 @@ fixes that, and plugs in here without touching the rest of the app:
        def synthesize(self, text: str, lang: str) -> bytes        # audio bytes, mp3
        def transcribe(self, audio: bytes, lang: str) -> str       # optional: speech to text (wav in)
    and a function `provider() -> that object`, reading its own key from the environment.
-2. Set VOICE_PROVIDER=<name> (and the provider's key) in source/.env or on the host.
+2. Set the provider's key in source/.env or on the host. VOICE_PROVIDER=<name> picks one explicitly; without it,
+   a provider listed in AUTO turns on when its key is set (ELEVENLABS_API_KEY -> elevenlabs).
 
 With VOICE_PROVIDER unset, "browser" or failing, every function here returns None and the page falls back to the
 browser voice, then to showing the text. Spoken text is always worded first (urdu.speakable_ur), so a server voice
@@ -75,8 +76,16 @@ class Clip:
         return f"data:{self.mime};base64," + base64.b64encode(self.data).decode("ascii")
 
 
+# A provider whose key is set turns itself on when VOICE_PROVIDER is not set, so adding the key is enough.
+AUTO = (("elevenlabs", "ELEVENLABS_API_KEY"),)
+
+
 def provider_name() -> str:
-    return (os.getenv("VOICE_PROVIDER") or BROWSER).strip().lower()
+    """VOICE_PROVIDER if set ("browser" forces the phone's voice), else the first provider with a key, else browser."""
+    chosen = (os.getenv("VOICE_PROVIDER") or "").strip().lower()
+    if chosen:
+        return chosen
+    return next((name for name, key in AUTO if (os.getenv(key) or "").strip()), BROWSER)
 
 
 @lru_cache(maxsize=4)
@@ -148,6 +157,13 @@ def clip_name(key: str, lang: str, credit: bool = False) -> str:
 
 
 def clip_url(key: str, lang: str, credit: bool = False) -> str | None:
-    """A data URL for a shipped clip, or None (the browser voice reads the same text instead)."""
-    path = CLIPS_DIR / clip_name(key, lang, credit)
-    return Clip(path.read_bytes()).data_url if path.is_file() else None
+    """Where the page can fetch a shipped clip, or None (the browser voice reads the same text instead).
+
+    Hosted (index.py sets SADABILL_CLIPS_URL), a plain file route, so the page only downloads a clip when it plays.
+    Locally, a data URL."""
+    name = clip_name(key, lang, credit)
+    path = CLIPS_DIR / name
+    if not path.is_file():
+        return None
+    base = os.getenv("SADABILL_CLIPS_URL")
+    return f"{base.rstrip('/')}/{name}" if base else Clip(path.read_bytes()).data_url

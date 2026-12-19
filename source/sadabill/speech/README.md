@@ -41,7 +41,7 @@ plugin_package=...)` points the package at another app's folders.
 
 ## ElevenLabs (built in)
 
-`plugins/elevenlabs.py`. Set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY`. Defaults: voice
+`plugins/elevenlabs.py`. Set `ELEVENLABS_API_KEY` (that alone turns it on; `VOICE_PROVIDER=browser` turns it off). Defaults: voice
 `vH5LP38dcYJ3CIbC2rKX`, model `eleven_v3` (Urdu is in its language list), speech to text `scribe_v2`, mp3 at 64 kbps.
 Change them with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL`, `ELEVENLABS_STT_MODEL`, `ELEVENLABS_FORMAT`.
 
