@@ -200,3 +200,58 @@ def test_app_and_host_wiring():
     assert "is_urdu_script(result[\"answer\"])" in app
     index = (SOURCE.parent / "index.py").read_text()
     assert 'Route("/sb-mic/index.html", mic_page)' in index and "SADABILL_MIC_URL" in index
+
+
+# ---------- ElevenLabs plugin ----------
+
+def test_elevenlabs_needs_a_key(monkeypatch):
+    from sadabill.speech.plugins import elevenlabs
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    with pytest.raises(elevenlabs.ElevenLabsError):
+        elevenlabs.provider()
+
+
+def test_elevenlabs_requests(monkeypatch):
+    from sadabill.speech.plugins import elevenlabs
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
+    monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
+    sent = []
+
+    class Resp:
+        def __init__(self, data): self.data = data
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return self.data
+
+    def fake_urlopen(req, timeout):
+        sent.append(req)
+        return Resp(b'{"text": " \\u0633\\u0644\\u0627\\u0645 "}' if req.full_url.endswith("speech-to-text") else b"ID3")
+
+    monkeypatch.setattr(elevenlabs.urllib.request, "urlopen", fake_urlopen)
+    p = elevenlabs.provider()
+    assert p.synthesize("سلام", "ur-PK") == b"ID3"
+    req = sent[-1]
+    assert req.full_url == ("https://api.elevenlabs.io/v1/text-to-speech/vH5LP38dcYJ3CIbC2rKX"
+                            "?output_format=mp3_44100_64")
+    assert req.get_header("Xi-api-key") == "k"
+    body = json.loads(req.data)
+    assert body["model_id"] == "eleven_v3" and body["language_code"] == "ur" and body["text"] == "سلام"
+    assert p.transcribe(b"RIFF", "ur-PK") == "سلام"
+    assert b'name="model_id"\r\n\r\nscribe_v2' in sent[-1].data and b"RIFF" in sent[-1].data
+    assert "vH5LP38dcYJ3CIbC2rKX" in p.voice_id
+
+
+def test_elevenlabs_retries_without_language_code(monkeypatch):
+    from sadabill.speech.plugins import elevenlabs
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
+    bodies = []
+
+    def fake_tts(self, body):
+        bodies.append(dict(body))
+        if "language_code" in body:
+            raise elevenlabs.ElevenLabsError("ElevenLabs 422: bad", 422)
+        return b"ID3"
+
+    monkeypatch.setattr(elevenlabs.ElevenLabs, "_tts", fake_tts)
+    assert elevenlabs.provider().synthesize("hi", "en-PK") == b"ID3"
+    assert "language_code" in bodies[0] and "language_code" not in bodies[1]

@@ -39,7 +39,13 @@ st.markdown(f"<p>Meter rent</p>{say_button('میٹر کا کرایہ', 'ur-PK', 
 `listen_buttons(..., theme={...})` takes other colours. `providers.configure(cache_dir=..., clips_dir=...,
 plugin_package=...)` points the package at another app's folders.
 
-## Adding a server voice (for example ElevenLabs)
+## ElevenLabs (built in)
+
+`plugins/elevenlabs.py`. Set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY`. Defaults: voice
+`vH5LP38dcYJ3CIbC2rKX`, model `eleven_v3` (Urdu is in its language list), speech to text `scribe_v2`, mp3 at 64 kbps.
+Change them with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL`, `ELEVENLABS_STT_MODEL`, `ELEVENLABS_FORMAT`.
+
+## Adding another server voice
 
 1. Create `plugins/<name>.py` with a class that has `name`, `voice_id`, `synthesize(text, lang) -> mp3 bytes`, and
    optionally `transcribe(wav_bytes, lang) -> str`, plus a `provider()` function that returns it (read the API key
